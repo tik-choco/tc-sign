@@ -26,11 +26,12 @@ const usage = `tc-sign - ファイル電子署名 CLI
   tc-sign [-o 出力] [--comment 文] [--password-file ファイル] 入力
   tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--password-file ファイル] 入力
   tc-sign verify [--sig 署名ファイル] [--expect DID] [--json] 入力
-  tc-sign key generate [--force] [--password-file ファイル]
+  tc-sign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   tc-sign key show [--json]
   tc-sign key did
-  tc-sign key import [--force] [--password-file ファイル] [--import-passphrase-file ファイル] 入力|-
+  tc-sign key import [--force] [--storage auto|keychain|password] [--password-file ファイル] [--import-passphrase-file ファイル] 入力|-
   tc-sign key export [-o 出力] [--password-file ファイル] [--export-passphrase-file ファイル]
+  tc-sign key storage keychain|password [--password-file ファイル]
   tc-sign key link 入力|-
   tc-sign key unlink
   tc-sign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
@@ -39,10 +40,14 @@ const usage = `tc-sign - ファイル電子署名 CLI
 
 オプションは入力パスより前に指定します。- で始まる入力名には -- を付けます。
 鍵ストアは --keystore ディレクトリ または環境変数 TC_SIGN_HOME で指定できます。
+鍵の保存方式は既定で auto です（--password-file 指定時は password、それ以外はキーチェーンを優先）。
 既存の出力先は上書きしません。
 `
 
 var errInvalidSignature = errors.New("署名が無効です")
+
+// テストでは対話端末を使わずに、鍵ストア用パスワードの入力を確認します。
+var readKeyPassword = keystore.ReadPassword
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -89,12 +94,19 @@ func flags(stderr io.Writer) *flag.FlagSet {
 	return fs
 }
 
-func parseFlags(fs *flag.FlagSet, args []string, count int) error {
+func parseOptions(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return err
 		}
 		return errors.New("オプションの指定が正しくありません。使い方は tc-sign help を参照してください")
+	}
+	return nil
+}
+
+func parseFlags(fs *flag.FlagSet, args []string, count int) error {
+	if err := parseOptions(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != count {
 		if count == 1 {
@@ -240,7 +252,7 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	command, args := args[0], args[1:]
 	fs := flags(stderr)
 	store := fs.String("keystore", "", "鍵ストア")
-	var passwordFile, importPassphraseFile, exportPassphraseFile, output, leaf, ttlText string
+	var passwordFile, importPassphraseFile, exportPassphraseFile, output, leaf, ttlText, storage string
 	var force, asJSON bool
 	inputCount := 0
 	switch command {
@@ -248,6 +260,7 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 		if command == "generate" || command == "import" {
 			fs.BoolVar(&force, "force", false, "既存の鍵を退避して置き換える")
+			fs.StringVar(&storage, "storage", "auto", "鍵の保存方式")
 		}
 		switch command {
 		case "import":
@@ -262,6 +275,8 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 	case "show":
 		fs.BoolVar(&asJSON, "json", false, "鍵と委任を JSON で出力")
+	case "storage":
+		fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 	case "link":
 		inputCount = 1
 	case "did", "unlink":
@@ -271,7 +286,19 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	default:
 		return errors.New("鍵のコマンドが正しくありません。使い方は tc-sign help を参照してください")
 	}
-	if err := parseFlags(fs, args, inputCount); err != nil {
+	if command == "storage" {
+		// 保存方式の前後どちらにもオプションを指定できます。
+		if err := parseOptions(fs, args); err != nil {
+			return err
+		}
+		storage = fs.Arg(0)
+		if storage != keystore.StorageKeychain && storage != keystore.StoragePassword {
+			return errors.New("保存方式は keychain または password を指定してください")
+		}
+		if err := parseFlags(fs, fs.Args()[1:], 0); err != nil {
+			return err
+		}
+	} else if err := parseFlags(fs, args, inputCount); err != nil {
 		return err
 	}
 	dir, err := keystore.Path(*store)
@@ -293,7 +320,16 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "unlink":
 		return keystore.UnlinkDelegation(dir)
 	case "generate", "import":
-		return createKey(command, dir, fs.Arg(0), passwordFile, importPassphraseFile, force, stdin, stdout, stderr)
+		if storage == "auto" {
+			fs.Visit(func(f *flag.Flag) {
+				if f.Name == "password-file" {
+					storage = keystore.StoragePassword
+				}
+			})
+		}
+		return createKey(command, dir, fs.Arg(0), storage, passwordFile, importPassphraseFile, force, stdin, stdout, stderr)
+	case "storage":
+		return changeKeyStorage(dir, storage, passwordFile, stdin, stdout, stderr)
 	case "delegate":
 		if _, err := didkey.ToPublicKey(leaf); err != nil {
 			return errors.New("--leaf に正しい Ed25519 did:key を指定してください")
@@ -320,12 +356,9 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 }
 
 func unlockKey(dir, passwordFile string, stdin io.Reader, stderr io.Writer) (didkey.Identity, error) {
-	password, err := keystore.ReadPassword(stdin, stderr, passwordFile, "パスワード", false)
-	if err != nil {
-		return didkey.Identity{}, err
-	}
-	defer clear(password)
-	return keystore.LoadIdentity(dir, password)
+	return keystore.UnlockIdentity(dir, func() ([]byte, error) {
+		return readKeyPassword(stdin, stderr, passwordFile, "パスワード", false)
+	})
 }
 
 func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -353,7 +386,10 @@ func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader
 	return nil
 }
 
-func createKey(command, dir, input, passwordFile, passphraseFile string, force bool, stdin io.Reader, stdout, stderr io.Writer) error {
+func createKey(command, dir, input, storage, passwordFile, passphraseFile string, force bool, stdin io.Reader, stdout, stderr io.Writer) error {
+	if storage != "auto" && storage != keystore.StorageKeychain && storage != keystore.StoragePassword {
+		return errors.New("--storage は auto、keychain、password のいずれかを指定してください")
+	}
 	if !force {
 		if _, err := keystore.ReadDID(dir); err == nil {
 			return errors.New("鍵が既にあります。退避して作り直す場合は --force を指定してください")
@@ -376,7 +412,18 @@ func createKey(command, dir, input, passwordFile, passphraseFile string, force b
 		}
 	}
 	defer clear(id.PrivateKey)
-	password, err := keystore.ReadPassword(stdin, stderr, passwordFile, "パスワード", true)
+	if storage != keystore.StoragePassword {
+		err := keystore.SaveKeychainIdentity(dir, id, force)
+		if err == nil {
+			_, err = fmt.Fprintln(stdout, "DID:", id.DID)
+			return err
+		}
+		if storage == keystore.StorageKeychain || !errors.Is(err, keystore.ErrKeychainUnavailable) {
+			return err
+		}
+		fmt.Fprintln(stderr, "キーチェーンが使えないためパスワードで暗号化して保存します:", err)
+	}
+	password, err := readKeyPassword(stdin, stderr, passwordFile, "パスワード", true)
 	if err != nil {
 		return err
 	}
@@ -385,6 +432,32 @@ func createKey(command, dir, input, passwordFile, passphraseFile string, force b
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, "DID:", id.DID)
+	return err
+}
+
+func storageLabel(storage string) string {
+	if storage == keystore.StorageKeychain {
+		return "キーチェーン"
+	}
+	return "パスワード"
+}
+
+func changeKeyStorage(dir, storage, passwordFile string, stdin io.Reader, stdout, stderr io.Writer) error {
+	changed, err := keystore.ChangeStorage(dir, storage, func(confirm bool) ([]byte, error) {
+		prompt := "パスワード"
+		if confirm {
+			prompt = "新しいパスワード"
+		}
+		return readKeyPassword(stdin, stderr, passwordFile, prompt, confirm)
+	})
+	if err != nil {
+		return err
+	}
+	if !changed {
+		_, err = fmt.Fprintf(stdout, "既に%s方式で保存されています\n", storageLabel(storage))
+	} else {
+		_, err = fmt.Fprintf(stdout, "%s方式に移行しました\n", storageLabel(storage))
+	}
 	return err
 }
 
@@ -439,8 +512,9 @@ func showKey(dir string, asJSON bool, stdout io.Writer) error {
 	info := struct {
 		DID        string            `json:"did"`
 		CreatedAt  string            `json:"createdAt,omitempty"`
+		Storage    string            `json:"storage"`
 		Delegation map[string]string `json:"delegation,omitempty"`
-	}{DID: did, CreatedAt: document.CreatedAt}
+	}{DID: did, CreatedAt: document.CreatedAt, Storage: document.Storage}
 	delegation, err := keystore.LoadDelegation(dir)
 	if err == nil {
 		root, rootOK := delegation["root"].(string)
@@ -456,6 +530,9 @@ func showKey(dir string, asJSON bool, stdout io.Writer) error {
 		return json.NewEncoder(stdout).Encode(info)
 	}
 	if _, err := fmt.Fprintln(stdout, "DID:", did); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(stdout, "保存方式:", storageLabel(info.Storage)); err != nil {
 		return err
 	}
 	if info.CreatedAt != "" {

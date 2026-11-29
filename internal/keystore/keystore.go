@@ -185,8 +185,14 @@ type Document struct {
 	Version   int    `json:"v"`
 	DID       string `json:"did"`
 	CreatedAt string `json:"createdAt"`
-	Key       string `json:"key"`
+	Storage   string `json:"storage"`
+	Key       string `json:"key,omitempty"`
 }
+
+const (
+	StoragePassword = "password"
+	StorageKeychain = "keychain"
+)
 
 func Read(dir string) (Document, error) {
 	var document Document
@@ -197,8 +203,32 @@ func Read(dir string) (Document, error) {
 	if err := jsoninput.ValidateCharacters(data); err != nil {
 		return document, err
 	}
-	if json.Unmarshal(data, &document) != nil || document.Type != "tc-sign:keystore" || document.Version != 1 || document.Key == "" {
+	// storage が省略された旧形式だけを password として扱います。
+	var fields struct {
+		Document
+		Storage json.RawMessage `json:"storage"`
+		Key     json.RawMessage `json:"key"`
+	}
+	if json.Unmarshal(data, &fields) != nil || fields.Type != "tc-sign:keystore" || fields.Version != 1 {
 		return document, errors.New("identity.json の形式が不正です")
+	}
+	document = fields.Document
+	if fields.Storage == nil {
+		document.Storage = StoragePassword
+	} else if json.Unmarshal(fields.Storage, &document.Storage) != nil {
+		return document, errors.New("identity.json の storage が不正です")
+	}
+	switch document.Storage {
+	case StoragePassword:
+		if json.Unmarshal(fields.Key, &document.Key) != nil || document.Key == "" {
+			return document, errors.New("identity.json に暗号化された鍵がありません")
+		}
+	case StorageKeychain:
+		if fields.Key != nil {
+			return document, errors.New("キーチェーン方式の identity.json に key は指定できません")
+		}
+	default:
+		return document, errors.New("identity.json の storage が不明です")
 	}
 	if _, err := didkey.ToPublicKey(document.DID); err != nil {
 		return document, errors.New("identity.json の DID が不正です")
@@ -212,12 +242,36 @@ func ReadDID(dir string) (string, error) {
 }
 
 func LoadIdentity(dir string, password []byte) (didkey.Identity, error) {
-	if len(password) == 0 {
-		return didkey.Identity{}, errors.New("空のパスワードは使えません")
-	}
 	document, err := Read(dir)
 	if err != nil {
 		return didkey.Identity{}, err
+	}
+	return loadIdentity(dir, document, password)
+}
+
+// UnlockIdentity はパスワード方式の場合だけパスワードを取得します。
+func UnlockIdentity(dir string, readPassword func() ([]byte, error)) (didkey.Identity, error) {
+	document, err := Read(dir)
+	if err != nil {
+		return didkey.Identity{}, err
+	}
+	var password []byte
+	if document.Storage == StoragePassword {
+		password, err = readPassword()
+		if err != nil {
+			return didkey.Identity{}, err
+		}
+		defer clear(password)
+	}
+	return loadIdentity(dir, document, password)
+}
+
+func loadIdentity(dir string, document Document, password []byte) (didkey.Identity, error) {
+	if document.Storage == StorageKeychain {
+		return loadKeychainIdentity(dir, document)
+	}
+	if len(password) == 0 {
+		return didkey.Identity{}, errors.New("空のパスワードは使えません")
 	}
 	secret, err := age.NewScryptIdentity(string(password))
 	if err != nil {
@@ -233,13 +287,17 @@ func LoadIdentity(dir string, password []byte) (didkey.Identity, error) {
 	if err != nil {
 		return didkey.Identity{}, fmt.Errorf("暗号化された鍵の完全性または上限を確認できません: %w", err)
 	}
+	return checkIdentity(document, plain)
+}
+
+func checkIdentity(document Document, plain []byte) (didkey.Identity, error) {
 	id, err := ParseIdentityDocument(plain)
 	if err != nil {
 		return didkey.Identity{}, err
 	}
 	if document.DID != id.DID || document.CreatedAt != id.CreatedAt {
 		clear(id.PrivateKey)
-		return didkey.Identity{}, errors.New("identity.json の DID または createdAt と復号した鍵が一致しません")
+		return didkey.Identity{}, errors.New("identity.json の DID または createdAt と鍵文書が一致しません")
 	}
 	return id, nil
 }
@@ -264,20 +322,24 @@ func Lock(dir string) (func(), error) {
 }
 
 func SaveIdentity(dir string, id didkey.Identity, password []byte, force bool) error {
+	return saveIdentity(dir, id, StoragePassword, password, force)
+}
+
+func SaveKeychainIdentity(dir string, id didkey.Identity, force bool) error {
+	return saveIdentity(dir, id, StorageKeychain, nil, force)
+}
+
+func newDocument(id didkey.Identity, storage string) Document {
+	return Document{Type: "tc-sign:keystore", Version: 1, DID: id.DID, CreatedAt: id.CreatedAt, Storage: storage}
+}
+
+func encryptIdentity(plain, password []byte) (string, error) {
 	if len(password) == 0 {
-		return errors.New("空のパスワードは使えません")
-	}
-	plain, err := MarshalIdentity(id)
-	if err != nil {
-		return err
-	}
-	defer clear(plain)
-	if len(plain) > jsoninput.MaxKeySize {
-		return errors.New("鍵文書は 64 KiB 以下にしてください")
+		return "", errors.New("空のパスワードは使えません")
 	}
 	recipient, err := age.NewScryptRecipient(string(password))
 	if err != nil {
-		return errors.New("パスワードを読み込めません")
+		return "", errors.New("パスワードを読み込めません")
 	}
 	if ScryptWorkFactor != 0 {
 		recipient.SetWorkFactor(ScryptWorkFactor)
@@ -286,25 +348,57 @@ func SaveIdentity(dir string, id didkey.Identity, password []byte, force bool) e
 	armored := armor.NewWriter(&encrypted)
 	writer, err := age.Encrypt(armored, recipient)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err = writer.Write(plain); err != nil {
-		return err
+		return "", err
 	}
 	if err = writer.Close(); err != nil {
-		return err
+		return "", err
 	}
 	if err = armored.Close(); err != nil {
-		return err
+		return "", err
 	}
-	data, err := json.MarshalIndent(Document{"tc-sign:keystore", 1, id.DID, id.CreatedAt, encrypted.String()}, "", "  ")
+	return encrypted.String(), nil
+}
+
+// prepareDocument はキーチェーンに新規エントリを作った場合だけ、失敗時の後始末を返します。
+// 呼び出し側は鍵ストアのロックを保持します。
+func prepareDocument(dir string, id didkey.Identity, storage string, password []byte) ([]byte, func() error, error) {
+	plain, err := MarshalIdentity(id)
 	if err != nil {
-		return err
+		return nil, nil, err
+	}
+	defer clear(plain)
+	if len(plain) > jsoninput.MaxKeySize {
+		return nil, nil, errors.New("鍵文書は 64 KiB 以下にしてください")
+	}
+	document := newDocument(id, storage)
+	if storage == StoragePassword {
+		document.Key, err = encryptIdentity(plain, password)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	data, err := json.MarshalIndent(document, "", "  ")
+	if err != nil {
+		return nil, nil, err
 	}
 	data = append(data, '\n')
 	if len(data) > jsoninput.MaxKeySize {
-		return errors.New("鍵ストアは 64 KiB 以下にしてください")
+		return nil, nil, errors.New("鍵ストアは 64 KiB 以下にしてください")
 	}
+	var cleanup func() error
+	if storage == StorageKeychain {
+		cleanup, err = saveKeychainIdentity(dir, document, plain)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return data, cleanup, nil
+}
+
+func saveIdentity(dir string, id didkey.Identity, storage string, password []byte, force bool) (err error) {
 	unlock, err := Lock(dir)
 	if err != nil {
 		return err
@@ -319,6 +413,15 @@ func SaveIdentity(dir string, id didkey.Identity, password []byte, force bool) e
 	if exists && !force {
 		return errors.New("鍵が既にあります。作り直す場合は --force を指定してください")
 	}
+	data, cleanup, err := prepareDocument(dir, id, storage, password)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil && cleanup != nil {
+			err = errors.Join(err, cleanup())
+		}
+	}()
 	delegationPath := filepath.Join(dir, "delegation.json")
 	var delegationBackup string
 	if force {

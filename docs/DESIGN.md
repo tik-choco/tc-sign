@@ -63,32 +63,46 @@ tc-sign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / 
 ## 3. 鍵ストア
 
 - 場所: `--keystore <dir>` > 環境変数 `TC_SIGN_HOME` > `os.UserConfigDir()/tc-sign`。ディレクトリは Unix で 0700
-- `identity.json`: 鍵ストアの本体。1 ファイルなので、一時ファイルに書いて fsync してから rename する 1 回の操作で置き換わり、鍵と DID が食い違った状態は残らない。0600
+- `identity.json`: 鍵ストアの本体。保存方式を `storage` で区別する。ファイルは一時ファイルに書いて fsync してから rename する 1 回の操作で置き換える。0600、最大 64 KiB
+
+  パスワード方式:
 
   ```json
-  { "type": "tc-sign:keystore", "v": 1, "did": "did:key:z6Mk…", "createdAt": "…", "key": "<age の ASCII armor>" }
+  { "type": "tc-sign:keystore", "v": 1, "did": "did:key:z6Mk…", "createdAt": "…", "storage": "password", "key": "<age の ASCII armor>" }
   ```
 
-  `key` は DidIdentity JSON を age の scrypt(パスワード)で暗号化したもの。復号時の work factor 上限は 20(sera と同じ)。`did` と `createdAt` はパスワードなしで表示するための平文の写しで、復号した鍵文書と一致しなければエラー。ファイルは最大 64 KiB
+  `key` は DidIdentity JSON を age の scrypt(パスワード)で暗号化したもの。復号時の work factor 上限は 20(sera と同じ)。`storage` がない従来のファイルも `password` として読む
+
+  キーチェーン方式:
+
+  ```json
+  { "type": "tc-sign:keystore", "v": 1, "did": "did:key:z6Mk…", "createdAt": "…", "storage": "keychain" }
+  ```
+
+  `key` は持たず、DidIdentity JSON を OS のキーチェーンに保存する(`github.com/zalando/go-keyring` を使用)。service は `tc-sign`、account は `<DID>@<鍵ストアディレクトリの絶対パスの SHA-256 先頭 16 桁の小文字16進>`。パスは `filepath.Abs` で正規化し、Windows では小文字に揃える。保存先のディレクトリや OS のユーザーを変えた場合は、移行または鍵の書き出し・取り込みが必要
+
+  どちらの方式でも `did` と `createdAt` はパスワードなしで表示するための平文の写しで、読み出した鍵文書と一致しなければエラー。不明な `storage` は拒否する
 - `delegation.json`: リンク済みの DelegationV1(公開情報なので平文)
-- `--force` で鍵を置き換えるときは、旧 `identity.json` を `identity.json.bak-<UTC時刻>`、旧 `delegation.json` を `delegation.json.bak-<UTC時刻>` に退避する(旧委任は旧 DID 向けなので新しい鍵では使えない)
+- `--force` で鍵を置き換えるときは、旧 `identity.json` を `identity.json.bak-<UTC時刻>`、旧 `delegation.json` を `delegation.json.bak-<UTC時刻>` に退避する(旧委任は旧 DID 向けなので新しい鍵では使えない)。キーチェーンの旧エントリは削除しない。同じ DID で異なる `createdAt` の鍵文書を再取り込みするときも、退避ファイルから参照されるエントリを上書きしない
 - 同時更新の排他には `.lock` を `O_EXCL` で作る。強制終了で残った場合は、エラー文で「他の tc-sign が動いていなければ <パス> を削除してください」と案内する
+- 保存方式を移行するときも `.lock` を保持する。キーチェーンへの移行は既存の鍵を復号し、キーチェーンへ保存してから `identity.json` を置き換える。パスワード方式への移行はキーチェーンから読み出して新しいパスワードで暗号化し、`identity.json` の置き換えを完了してから旧エントリを削除する。DID・作成日時・`delegation.json` は保持する。置き換え後にエントリの削除が失敗した場合は、移行済みで旧エントリが残ったことをエラーとして案内する。同じ DID の鍵を再取り込みしてキーチェーンエントリを共有していた場合は、その DID の退避ファイルもエントリ削除後は参照できなくなる(鍵自体は移行後の `identity.json` に保存されている)
 - 鍵文書・委任・mistl の書き出しファイルなど、取り込む入力はファイル・標準入力とも 64 KiB までしか読まない(超えたらエラー)
 
 ## 4. コマンド
 
-オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`-` で始まる入力名には `--` を付けます。`sign` `verify` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
+オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`key storage` のオプションは保存方式の前後どちらにも指定できます。`-` で始まる入力名には `--` を付けます。`sign` `verify` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
 
 | コマンド | 動作 |
 |---|---|
 | `tc-sign [-o 出力] [--comment 文] [--password-file F] 入力` | 自動判定。入力が署名ファイルなら検証、それ以外は署名 |
 | `tc-sign sign [-o 出力.tcsig] [--comment 文] [--no-delegation] [--password-file F] 入力` | 署名。既定の出力は `<入力>.tcsig`。既存の出力先は上書きしない |
 | `tc-sign verify [--sig 署名ファイル] [--expect DID] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig` |
-| `tc-sign key generate [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
-| `tc-sign key show [--json]` | DID、作成日時(不明なら省略)、リンク中の root と有効期限を表示。パスワード不要 |
+| `tc-sign key generate [--force] [--storage auto\|keychain\|password] [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
+| `tc-sign key show [--json]` | DID、作成日時(不明なら省略)、保存方式、リンク中の root と有効期限を表示。パスワード不要。JSON では `storage` に `keychain` または `password` を出力 |
 | `tc-sign key did` | DID だけを 1 行で出力(`mistl key delegate --leaf "$(tc-sign key did)"` 用) |
-| `tc-sign key import [--force] [--password-file F] [--import-passphrase-file F] ファイル\|-` | 鍵の取り込み。形式は自動判定: (a) DidIdentity JSON(mistseed / tc-storage)、(b) `mistl key export` の EncryptedPayload(トップレベルに `cipherText`。互換のため `{did, envelope}` の形も受け付け、その場合は `did` と鍵の一致を確認。パスフレーズは対話入力か `--import-passphrase-file`)、(c) mistl の `key.pkcs8.b64`(base64 の PKCS#8 1 行)。取り込み後、tc-sign 用のパスワードで `identity.json` に保存 |
+| `tc-sign key import [--force] [--storage auto\|keychain\|password] [--password-file F] [--import-passphrase-file F] ファイル\|-` | 鍵の取り込み。形式は自動判定: (a) DidIdentity JSON(mistseed / tc-storage)、(b) `mistl key export` の EncryptedPayload(トップレベルに `cipherText`。互換のため `{did, envelope}` の形も受け付け、その場合は `did` と鍵の一致を確認。パスフレーズは対話入力か `--import-passphrase-file`)、(c) mistl の `key.pkcs8.b64`(base64 の PKCS#8 1 行)。取り込み後は指定された保存方式で保存 |
 | `tc-sign key export [-o 出力] [--password-file F] [--export-passphrase-file F]` | `mistl key import` で読める EncryptedPayload(平文は seed のみ v1 の PKCS#8 を持つ DidIdentity)を書き出す。パスフレーズは 8 文字以上、対話時は 2 回入力。`-o` 省略時は標準出力 |
+| `tc-sign key storage keychain\|password [--password-file F]` | 保存方式を移行(§3)。`keychain` へは既存のパスワード、`password` へは新しいパスワードを指定する。既にその方式なら案内を表示して終了 |
 | `tc-sign key link ファイル\|-` | `mistl key delegate --leaf <自分のDID>` の出力(DelegationV1)を `delegation.json` に保存。leaf が自分の DID であり、現在時刻で規則 1〜8 を満たすことを確認 |
 | `tc-sign key unlink` | `delegation.json` を削除 |
 | `tc-sign key delegate --leaf DID [--ttl 60d] [--password-file F]` | 自分の鍵を root として、ブラウザアプリなどの leaf に委任を発行し JSON を標準出力へ(mistseed の `saveDelegation` に渡せる形)。ttl は mistl と同じく数値(日)または s/m/h/d 接尾辞、範囲 1〜365 日 |
@@ -109,9 +123,13 @@ tc-sign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / 
 - 期限切れなど無効な委任があるときは署名せずエラーにし、`mistl key delegate --leaf <DID>` で再発行するか `--no-delegation` を使うよう案内する
 - 残り 7 日未満なら警告を出して署名する
 
-### パスワード
+### 保存方式とパスワード
 
-sera の規則に揃えます: 対話端末では表示せずに入力(新規作成時は 2 回)。端末がなければ `--password-file` が必須。ファイルは最大 4096 バイト、末尾の改行 1 個(LF / CRLF)だけ除去、空は不可。パスワードをコマンド引数で受け取る機能は作らない。インポート / エクスポートのパスフレーズも同じ規則(`--import-passphrase-file` / `--export-passphrase-file`)。
+`key generate` / `key import` では `--storage` の既定値を `auto` とする。`--password-file` が指定されていれば `password`、なければ OS のキーチェーンへの保存を試す。Secret Service がないなど保存できない場合は標準エラーに案内を出して `password` に切り替える。`keychain` を明示した場合は保存できなければエラー、`password` を明示した場合は従来方式で保存する。
+
+署名、委任の発行、鍵の書き出しでは、`storage=keychain` なら鍵ストア用パスワードは要求しない(`--password-file` の指定も無視する)。エントリの欠落や読み込みエラーは原因を案内し、パスワードへの切り替えはしない。インポート元・エクスポート先の暗号化用パスフレーズは鍵ストアの保存方式とは別に必要となる。
+
+パスワード方式は sera の規則に揃えます: 対話端末では表示せずに入力(新規作成・パスワード方式への移行時は 2 回)。端末がなければ `--password-file` が必須。ファイルは最大 4096 バイト、末尾の改行 1 個(LF / CRLF)だけ除去、空は不可。パスワードをコマンド引数で受け取る機能は作らない。インポート / エクスポートのパスフレーズも同じ規則(`--import-passphrase-file` / `--export-passphrase-file`)。
 
 ### 出力と終了コード
 
@@ -134,7 +152,9 @@ sera の規則に揃えます: 対話端末では表示せずに入力(新規作
 | `internal/sign/sign.go` | 署名ファイルの作成・検証、ファイルのハッシュ |
 | `internal/keystore/pkcs8.go` | PKCS#8 v1/v2 の読み込み、v1 の書き出し |
 | `internal/keystore/envelope.go` | tc-storage / mistl の EncryptedPayload(PBKDF2-SHA256 + AES-256-GCM)。標準ライブラリの `crypto/pbkdf2` を使う |
-| `internal/keystore/keystore.go` | 鍵ストアの読み書き(age scrypt)、委任の保存 |
+| `internal/keystore/keystore.go` | 鍵ストアの読み書き(保存方式の判定、age scrypt)、委任の保存 |
+| `internal/keystore/keychain.go` | OS のキーチェーンの読み書き(go-keyring)、アカウント名の生成 |
+| `internal/keystore/storage.go` | 鍵ストアの保存方式の移行 |
 | `internal/keystore/password.go` | パスワード入力(sera の `readPassword` を移植) |
 | `internal/jsoninput/jsoninput.go` | 入力サイズの制限、JSON の文字・数値の検査 |
 | `internal/fileio/fileio.go` | 排他的・アトミックなファイル書き出し |
@@ -149,7 +169,7 @@ go build -o tc-sign.exe ./cmd/tc-sign
 go install ./cmd/tc-sign
 ```
 
-依存は `filippo.io/age` と `golang.org/x/term` だけにします。
+直接依存は `filippo.io/age`、`golang.org/x/term`、`github.com/zalando/go-keyring` とします。
 
 ## 6. テスト
 
@@ -164,6 +184,7 @@ go install ./cmd/tc-sign
 - 改ざん: ファイル 1 byte 変更、署名ファイルの各フィールド変更、`delegation` の削除・差し替え、署名の切り詰め → 終了コード 2
 - 自動判定: `.tcsig` の検証、拡張子を変えた署名ファイルの検出、壊れた `.tcsig` がエラーになり署名されないこと
 - 既存出力を上書きしないこと、`key generate` が既存鍵を壊さないこと
-- 鍵ストア: 誤パスワード、`identity.did` と鍵の不一致
+- 鍵ストア: 誤パスワード、平文の DID・作成日時と鍵の不一致、旧形式の読み込み、不明な保存方式の拒否
+- キーチェーン: パスワード入力なしでの鍵の生成・署名・検証、`auto` のフォールバック、`--password-file` 指定時の保存方式、エントリ欠落・読み込み失敗、両方向の移行と DID・委任の保持、`--force` で旧エントリが残ること
 - `key export` → `key import` の往復(DID が保たれる)
-- テストは `t.TempDir()` と `TC_SIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
+- テストは `t.TempDir()` と `TC_SIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。キーチェーンは `keyring.MockInit()` / `keyring.MockInitWithError()` を使い、実際の OS キーチェーンには触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
