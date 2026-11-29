@@ -10,6 +10,12 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/fileio"
+	"github.com/tik-choco/tc-sign/internal/jsoninput"
+	"github.com/tik-choco/tc-sign/internal/keystore"
+	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
 const version = "0.1.0"
@@ -124,7 +130,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	autoVerify := false
 	if command == "" {
 		var err error
-		autoVerify, err = detectSignature(input)
+		autoVerify, err = sign.DetectSignature(input)
 		if err != nil {
 			return err
 		}
@@ -158,14 +164,14 @@ func runVerification(input, sigPath, expect string, inputIsSignature, asJSON boo
 	} else if sigPath == "" {
 		sigPath = input + ".tcsig"
 	}
-	result, err := verifyFile(target, sigPath, expect)
+	result, err := sign.VerifyFile(target, sigPath, expect)
 	if err != nil {
 		return err
 	}
 	if asJSON {
 		err = json.NewEncoder(stdout).Encode(result)
 	} else {
-		err = printVerification(stdout, result)
+		err = sign.PrintVerification(stdout, result)
 	}
 	if err != nil {
 		return err
@@ -177,7 +183,7 @@ func runVerification(input, sigPath, expect string, inputIsSignature, asJSON boo
 }
 
 func runSigning(input, output, store, passwordFile string, comment *string, noDelegation bool, stdin io.Reader, stdout, stderr io.Writer) error {
-	dir, err := keyStorePath(store)
+	dir, err := keystore.Path(store)
 	if err != nil {
 		return err
 	}
@@ -195,14 +201,14 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 			return err
 		}
 	}
-	data, err := signFile(input, id, comment, delegation, now)
+	data, err := sign.File(input, id, comment, delegation, now)
 	if err != nil {
 		return err
 	}
 	if output == "" {
 		output = input + ".tcsig"
 	}
-	if err := writeExclusive(output, data, 0600); err != nil {
+	if err := fileio.WriteExclusive(output, data, 0600); err != nil {
 		return fmt.Errorf("署名ファイルの書き出し: %w", err)
 	}
 	_, err = fmt.Fprintln(stdout, "完了:", output)
@@ -210,12 +216,12 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 }
 
 func activeDelegation(dir, did string, now time.Time, stderr io.Writer) (map[string]any, error) {
-	delegation, err := loadDelegation(dir)
+	delegation, err := keystore.LoadDelegation(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err == nil {
-		err = verifyDelegation(delegation, now, did)
+		err = sign.VerifyDelegation(delegation, now, did)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("委任が無効です。mistl key delegate --leaf %s で再発行するか、--no-delegation を指定してください: %w", did, err)
@@ -268,13 +274,13 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err := parseFlags(fs, args, inputCount); err != nil {
 		return err
 	}
-	dir, err := keyStorePath(*store)
+	dir, err := keystore.Path(*store)
 	if err != nil {
 		return err
 	}
 	switch command {
 	case "did":
-		did, err := readDID(dir)
+		did, err := keystore.ReadDID(dir)
 		if err != nil {
 			return err
 		}
@@ -285,14 +291,14 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "link":
 		return linkKey(dir, fs.Arg(0), stdin)
 	case "unlink":
-		return unlinkDelegation(dir)
+		return keystore.UnlinkDelegation(dir)
 	case "generate", "import":
 		return createKey(command, dir, fs.Arg(0), passwordFile, importPassphraseFile, force, stdin, stdout, stderr)
 	case "delegate":
-		if _, err := publicKeyFromDID(leaf); err != nil {
+		if _, err := didkey.ToPublicKey(leaf); err != nil {
 			return errors.New("--leaf に正しい Ed25519 did:key を指定してください")
 		}
-		ttl, err := parseTTL(ttlText)
+		ttl, err := sign.ParseTTL(ttlText)
 		if err != nil {
 			return err
 		}
@@ -301,7 +307,7 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return err
 		}
 		defer clear(id.PrivateKey)
-		delegation, err := issueDelegation(id.PrivateKey, leaf, time.Now(), ttl)
+		delegation, err := sign.IssueDelegation(id.PrivateKey, leaf, time.Now(), ttl)
 		if err != nil {
 			return err
 		}
@@ -313,13 +319,13 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 }
 
-func unlockKey(dir, passwordFile string, stdin io.Reader, stderr io.Writer) (identity, error) {
-	password, err := readPassword(stdin, stderr, passwordFile, "パスワード", false)
+func unlockKey(dir, passwordFile string, stdin io.Reader, stderr io.Writer) (didkey.Identity, error) {
+	password, err := keystore.ReadPassword(stdin, stderr, passwordFile, "パスワード", false)
 	if err != nil {
-		return identity{}, err
+		return didkey.Identity{}, err
 	}
 	defer clear(password)
-	return loadIdentity(dir, password)
+	return keystore.LoadIdentity(dir, password)
 }
 
 func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -328,12 +334,12 @@ func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader
 		return err
 	}
 	defer clear(id.PrivateKey)
-	passphrase, err := readPassword(stdin, stderr, passphraseFile, "書き出し用パスフレーズ", true)
+	passphrase, err := keystore.ReadPassword(stdin, stderr, passphraseFile, "書き出し用パスフレーズ", true)
 	if err != nil {
 		return err
 	}
 	defer clear(passphrase)
-	data, err := exportIdentity(id, passphrase)
+	data, err := keystore.Export(id, passphrase)
 	if err != nil {
 		return err
 	}
@@ -341,7 +347,7 @@ func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader
 		_, err = stdout.Write(data)
 		return err
 	}
-	if err := writeExclusive(output, data, 0600); err != nil {
+	if err := fileio.WriteExclusive(output, data, 0600); err != nil {
 		return fmt.Errorf("鍵の書き出し: %w", err)
 	}
 	return nil
@@ -349,19 +355,19 @@ func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader
 
 func createKey(command, dir, input, passwordFile, passphraseFile string, force bool, stdin io.Reader, stdout, stderr io.Writer) error {
 	if !force {
-		if _, err := readDID(dir); err == nil {
+		if _, err := keystore.ReadDID(dir); err == nil {
 			return errors.New("鍵が既にあります。退避して作り直す場合は --force を指定してください")
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	var id identity
+	var id didkey.Identity
 	if command == "generate" {
 		public, private, err := ed25519.GenerateKey(nil)
 		if err != nil {
 			return err
 		}
-		id = identity{DID: didFromPublicKey(public), PrivateKey: private, CreatedAt: formatTime(time.Now())}
+		id = didkey.Identity{DID: didkey.FromPublicKey(public), PrivateKey: private, CreatedAt: sign.FormatTime(time.Now())}
 	} else {
 		var err error
 		id, err = readImport(input, passphraseFile, stdin, stderr)
@@ -370,77 +376,62 @@ func createKey(command, dir, input, passwordFile, passphraseFile string, force b
 		}
 	}
 	defer clear(id.PrivateKey)
-	password, err := readPassword(stdin, stderr, passwordFile, "パスワード", true)
+	password, err := keystore.ReadPassword(stdin, stderr, passwordFile, "パスワード", true)
 	if err != nil {
 		return err
 	}
 	defer clear(password)
-	if err := saveIdentity(dir, id, password, force); err != nil {
+	if err := keystore.SaveIdentity(dir, id, password, force); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, "DID:", id.DID)
 	return err
 }
 
-func readImport(input, passphraseFile string, stdin io.Reader, stderr io.Writer) (identity, error) {
-	data, err := readInput(input, stdin)
+func readImport(input, passphraseFile string, stdin io.Reader, stderr io.Writer) (didkey.Identity, error) {
+	data, err := jsoninput.Read(input, stdin)
 	if err != nil {
-		return identity{}, fmt.Errorf("鍵の取り込み: %w", err)
+		return didkey.Identity{}, fmt.Errorf("鍵の取り込み: %w", err)
 	}
 	defer clear(data)
 	var passphrase []byte
-	if isIdentityEnvelope(data) {
-		passphrase, err = readPassword(stdin, stderr, passphraseFile, "取り込み用パスフレーズ", false)
+	if keystore.IsEnvelope(data) {
+		passphrase, err = keystore.ReadPassword(stdin, stderr, passphraseFile, "取り込み用パスフレーズ", false)
 		if err != nil {
-			return identity{}, err
+			return didkey.Identity{}, err
 		}
 		defer clear(passphrase)
 	}
-	return importIdentity(data, passphrase)
-}
-
-func readInput(path string, stdin io.Reader) ([]byte, error) {
-	if path != "-" {
-		file, err := os.Open(path)
-		if err != nil {
-			return nil, err
-		}
-		defer file.Close()
-		return readLimitedInput(file)
-	}
-	if stdin == nil {
-		return nil, errors.New("標準入力を読み込めません")
-	}
-	return readLimitedInput(stdin)
+	return keystore.Import(data, passphrase)
 }
 
 func linkKey(dir, path string, stdin io.Reader) error {
-	unlock, err := lockKeyStore(dir)
+	unlock, err := keystore.Lock(dir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 
-	did, err := readDID(dir)
+	did, err := keystore.ReadDID(dir)
 	if err != nil {
 		return err
 	}
-	data, err := readInput(path, stdin)
+	data, err := jsoninput.Read(path, stdin)
 	if err != nil {
 		return fmt.Errorf("委任の読み込み: %w", err)
 	}
 	var delegation map[string]any
-	if validateJSONCharacters(data) != nil || json.Unmarshal(data, &delegation) != nil {
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &delegation) != nil {
 		return errors.New("委任を JSON として読み込めません")
 	}
-	if err := verifyDelegation(delegation, time.Now(), did); err != nil {
+	if err := sign.VerifyDelegation(delegation, time.Now(), did); err != nil {
 		return err
 	}
-	return saveDelegation(dir, delegation)
+	return keystore.SaveDelegation(dir, delegation)
 }
 
 func showKey(dir string, asJSON bool, stdout io.Writer) error {
-	document, err := readKeyStore(dir)
+	document, err := keystore.Read(dir)
 	did := document.DID
 	if err != nil {
 		return err
@@ -450,7 +441,7 @@ func showKey(dir string, asJSON bool, stdout io.Writer) error {
 		CreatedAt  string            `json:"createdAt,omitempty"`
 		Delegation map[string]string `json:"delegation,omitempty"`
 	}{DID: did, CreatedAt: document.CreatedAt}
-	delegation, err := loadDelegation(dir)
+	delegation, err := keystore.LoadDelegation(dir)
 	if err == nil {
 		root, rootOK := delegation["root"].(string)
 		exp, expOK := delegation["exp"].(string)

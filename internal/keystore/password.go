@@ -1,15 +1,16 @@
-package main
+package keystore
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
-	"golang.org/x/term"
 	"io"
 	"os"
+
+	"golang.org/x/term"
 )
 
-func readPassword(stdin io.Reader, stderr io.Writer, filename, prompt string, confirm bool) ([]byte, error) {
+func ReadPassword(stdin io.Reader, stderr io.Writer, filename, prompt string, confirm bool) ([]byte, error) {
 	if filename != "" {
 		f, err := os.Open(filename)
 		if err != nil {

@@ -1,9 +1,12 @@
-package main
+package sign
 
 import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/stablejson"
 )
 
 func signingPayload(wire map[string]any) ([]byte, error) {
@@ -13,14 +16,14 @@ func signingPayload(wire map[string]any) ([]byte, error) {
 			fields[key] = value
 		}
 	}
-	return stableJSON(fields)
+	return stablejson.Marshal(fields)
 }
 
-func signWire(wire map[string]any, key ed25519.PrivateKey) error {
+func Wire(wire map[string]any, key ed25519.PrivateKey) error {
 	if len(key) != ed25519.PrivateKeySize {
 		return errors.New("署名鍵の長さが正しくありません")
 	}
-	if wire["fromId"] != didFromPublicKey(key.Public().(ed25519.PublicKey)) {
+	if wire["fromId"] != didkey.FromPublicKey(key.Public().(ed25519.PublicKey)) {
 		return errors.New("fromId と署名鍵が一致しません")
 	}
 	payload, err := signingPayload(wire)
@@ -36,7 +39,7 @@ func verifyWire(wire map[string]any) error {
 	if !ok {
 		return errors.New("fromId がありません")
 	}
-	public, err := publicKeyFromDID(did)
+	public, err := didkey.ToPublicKey(did)
 	if err != nil {
 		return err
 	}

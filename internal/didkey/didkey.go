@@ -1,4 +1,4 @@
-package main
+package didkey
 
 import (
 	"crypto/ed25519"
@@ -9,7 +9,7 @@ import (
 
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
-func didFromPublicKey(public ed25519.PublicKey) string {
+func FromPublicKey(public ed25519.PublicKey) string {
 	data := append([]byte{0xed, 0x01}, public...)
 	n := new(big.Int).SetBytes(data)
 	base := big.NewInt(58)
@@ -31,7 +31,7 @@ func didFromPublicKey(public ed25519.PublicKey) string {
 	return "did:key:z" + string(encoded)
 }
 
-func publicKeyFromDID(did string) (ed25519.PublicKey, error) {
+func ToPublicKey(did string) (ed25519.PublicKey, error) {
 	if len(did) != 56 || !strings.HasPrefix(did, "did:key:z") {
 		return nil, errors.New("Ed25519 did:key の形式が正しくありません")
 	}
@@ -50,8 +50,14 @@ func publicKeyFromDID(did string) (ed25519.PublicKey, error) {
 		return nil, errors.New("Ed25519 did:key の鍵形式が正しくありません")
 	}
 	public := ed25519.PublicKey(data[2:])
-	if didFromPublicKey(public) != did {
+	if FromPublicKey(public) != did {
 		return nil, errors.New("did:key の表記が正しくありません")
 	}
 	return public, nil
+}
+
+type Identity struct {
+	DID        string
+	CreatedAt  string
+	PrivateKey ed25519.PrivateKey
 }

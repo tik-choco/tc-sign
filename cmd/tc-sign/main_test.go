@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tik-choco/tc-sign/internal/keystore"
+	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
 func commandResult(t *testing.T, expected int, input io.Reader, args ...string) (string, string) {
@@ -28,9 +31,9 @@ func putCommandFixture(t *testing.T, path string, data string) {
 }
 
 func TestCLIKeyExportImport(t *testing.T) {
-	previous := scryptWorkFactor
-	scryptWorkFactor = 10
-	t.Cleanup(func() { scryptWorkFactor = previous })
+	previous := keystore.ScryptWorkFactor
+	keystore.ScryptWorkFactor = 10
+	t.Cleanup(func() { keystore.ScryptWorkFactor = previous })
 
 	dir := t.TempDir()
 	rootStore, importedStore := filepath.Join(dir, "root"), filepath.Join(dir, "imported")
@@ -75,9 +78,9 @@ func TestCLIKeyExportImport(t *testing.T) {
 }
 
 func TestCLIDelegationLifecycle(t *testing.T) {
-	previous := scryptWorkFactor
-	scryptWorkFactor = 10
-	t.Cleanup(func() { scryptWorkFactor = previous })
+	previous := keystore.ScryptWorkFactor
+	keystore.ScryptWorkFactor = 10
+	t.Cleanup(func() { keystore.ScryptWorkFactor = previous })
 
 	dir := t.TempDir()
 	rootStore, leafStore := filepath.Join(dir, "root"), filepath.Join(dir, "leaf")
@@ -103,7 +106,7 @@ func TestCLIDelegationLifecycle(t *testing.T) {
 		t.Fatalf("期限が近い委任の注意がありません: %s", stderr)
 	}
 	out, _ := commandResult(t, 0, nil, "verify", "--expect", root, "--json", target)
-	var result verificationResult
+	var result sign.Result
 	if err := json.Unmarshal([]byte(out), &result); err != nil || !result.Valid || !result.Signer.Delegated || result.Signer.Root != root || result.Signer.Leaf != leaf {
 		t.Fatalf("委任付きの検証結果が不正です: %s (%v)", out, err)
 	}
@@ -121,9 +124,9 @@ func TestCLIDelegationLifecycle(t *testing.T) {
 }
 
 func TestCLIRefusesExistingOutput(t *testing.T) {
-	previous := scryptWorkFactor
-	scryptWorkFactor = 10
-	t.Cleanup(func() { scryptWorkFactor = previous })
+	previous := keystore.ScryptWorkFactor
+	keystore.ScryptWorkFactor = 10
+	t.Cleanup(func() { keystore.ScryptWorkFactor = previous })
 
 	dir := t.TempDir()
 	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "keys"))
@@ -142,11 +145,11 @@ func TestExpiredDelegationFailsSigningGate(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	root, leaf := documentIdentity(t, 7), documentIdentity(t, 8)
-	delegation, err := issueDelegation(root.PrivateKey, leaf.DID, now.Add(-48*time.Hour), 24*time.Hour)
+	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, now.Add(-48*time.Hour), 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveDelegation(dir, delegation); err != nil {
+	if err := keystore.SaveDelegation(dir, delegation); err != nil {
 		t.Fatal(err)
 	}
 	_, err = activeDelegation(dir, leaf.DID, now, io.Discard)

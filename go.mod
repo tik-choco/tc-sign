@@ -1,4 +1,4 @@
-module tc-sign
+module github.com/tik-choco/tc-sign
 
 go 1.26.0
 

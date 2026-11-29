@@ -122,31 +122,42 @@ sera の規則に揃えます: 対話端末では表示せずに入力(新規作
 
 ## 5. ソース構成
 
-`package main` 1 つ(sera と同じ)。
+モジュール名は `github.com/tik-choco/tc-sign`。CLI を `cmd/tc-sign` に置き、ロジックを `internal` 以下に責務ごとに分けます。
 
-| ファイル | 内容 |
+| パッケージ / ファイル | 内容 |
 |---|---|
-| `main.go` | 引数解析とコマンド振り分け、usage、version |
-| `didkey.go` | base58btc(依存なしで実装。デコード前に長さ 56 を確認)、did:key ⇔ 公開鍵 |
-| `pkcs8.go` | PKCS#8 v1/v2 の読み込み、v1 の書き出し |
-| `stablejson.go` | 安定文字列化(JS 互換の文字列・数値表記) |
-| `wire.go` | wire の署名・検証 |
-| `delegation.go` | DelegationV1 の発行・検証、ttl 解析 |
-| `envelope.go` | tc-storage / mistl の EncryptedPayload(PBKDF2-SHA256 + AES-256-GCM)。標準ライブラリの `crypto/pbkdf2` を使う |
-| `keystore.go` | 鍵ストアの読み書き(age scrypt) |
-| `sign.go` | 署名ファイルの作成・検証、ファイルのハッシュ |
-| `password.go` | パスワード入力(sera の `readPassword` を移植) |
-| `*_test.go` | テスト |
+| `cmd/tc-sign/main.go` | 引数解析とコマンド振り分け、usage、version、入出力 |
+| `internal/didkey/didkey.go` | base58btc(依存なしで実装。デコード前に長さ 56 を確認)、did:key ⇔ 公開鍵、共有する鍵の型 |
+| `internal/stablejson/stablejson.go` | 安定文字列化(JS 互換の文字列・数値表記) |
+| `internal/sign/wire.go` | wire の署名・検証 |
+| `internal/sign/delegation.go` | DelegationV1 の発行・検証、ttl 解析 |
+| `internal/sign/sign.go` | 署名ファイルの作成・検証、ファイルのハッシュ |
+| `internal/keystore/pkcs8.go` | PKCS#8 v1/v2 の読み込み、v1 の書き出し |
+| `internal/keystore/envelope.go` | tc-storage / mistl の EncryptedPayload(PBKDF2-SHA256 + AES-256-GCM)。標準ライブラリの `crypto/pbkdf2` を使う |
+| `internal/keystore/keystore.go` | 鍵ストアの読み書き(age scrypt)、委任の保存 |
+| `internal/keystore/password.go` | パスワード入力(sera の `readPassword` を移植) |
+| `internal/jsoninput/jsoninput.go` | 入力サイズの制限、JSON の文字・数値の検査 |
+| `internal/fileio/fileio.go` | 排他的・アトミックなファイル書き出し |
+| 各パッケージの `*_test.go` | ロジックのテスト。CLI の動作を含むテストは `cmd/tc-sign` に置く |
+
+署名処理は鍵ストアに依存せず、鍵の型は `didkey.Identity` で共有します。鍵ストアは委任の保存時に署名パッケージの委任フィールド抽出を利用します。
+
+CLI のビルド・インストールはリポジトリのルートディレクトリで実行します。
+
+```powershell
+go build -o tc-sign.exe ./cmd/tc-sign
+go install ./cmd/tc-sign
+```
 
 依存は `filippo.io/age` と `golang.org/x/term` だけにします。
 
 ## 6. テスト
 
 - **互換ベクタ**(mistl のテストからそのまま転記。TypeScript 実装が生成した値)
-  - mistl `src/wiresign.rs` の固定 DID: DID と公開鍵の往復が一致すること(値は `compat_test.go` に転記)
+  - mistl `src/wiresign.rs` の固定 DID: DID と公開鍵の往復が一致すること(値は `internal/sign/compat_test.go` に転記)
   - 署名・委任の発行の確認には、テスト内で作るダミー鍵を使う
   - mistl `src/wiresign.rs` の 6 件の wire / 期待ペイロード / 署名: 安定文字列化が期待ペイロードと一致し、署名が検証できること(数値・日本語・エスケープ・入れ子・null を含む)
-  - mistl `src/identity/delegation.rs` の TS 署名済み委任(root は上記の DID。leaf・iat・exp・sig の値は `compat_test.go` に転記)が 2026-02-01 で有効、期間外・改ざん・leaf 不一致で無効
+  - mistl `src/identity/delegation.rs` の TS 署名済み委任(root は上記の DID。leaf・iat・exp・sig の値は `internal/sign/compat_test.go` に転記)が 2026-02-01 で有効、期間外・改ざん・leaf 不一致で無効
 - PKCS#8: v1(seed のみ)と v2(公開鍵付き)の両方を読めること、v2 の公開鍵が違えば拒否
 - エンベロープ: 暗号化→復号の往復、誤パスフレーズ、iterations 範囲外、salt/iv 長の誤りを拒否
 - 署名→検証の往復(空ファイル、日本語名、バイナリ、複数 MiB)、委任付き・なし、`--expect`(root / leaf / 他人)

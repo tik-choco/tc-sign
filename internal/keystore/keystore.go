@@ -1,4 +1,4 @@
-package main
+package keystore
 
 import (
 	"bytes"
@@ -13,18 +13,17 @@ import (
 
 	"filippo.io/age"
 	"filippo.io/age/armor"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/fileio"
+	"github.com/tik-choco/tc-sign/internal/jsoninput"
+	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
-type identity struct {
-	DID        string
-	CreatedAt  string
-	PrivateKey ed25519.PrivateKey
-}
-
 // 0 は age の既定値を使います。テストでは小さい値に差し替えます。
-var scryptWorkFactor int
+var ScryptWorkFactor int
 
-func keyStorePath(explicit string) (string, error) {
+func Path(explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
 	}
@@ -38,8 +37,8 @@ func keyStorePath(explicit string) (string, error) {
 	return filepath.Join(dir, "tc-sign"), nil
 }
 
-func marshalIdentity(id identity) ([]byte, error) {
-	if len(id.PrivateKey) != ed25519.PrivateKeySize || didFromPublicKey(id.PrivateKey.Public().(ed25519.PublicKey)) != id.DID {
+func MarshalIdentity(id didkey.Identity) ([]byte, error) {
+	if len(id.PrivateKey) != ed25519.PrivateKeySize || didkey.FromPublicKey(id.PrivateKey.Public().(ed25519.PublicKey)) != id.DID {
 		return nil, errors.New("DID と秘密鍵が一致しません")
 	}
 	public, err := json.Marshal(struct {
@@ -62,14 +61,14 @@ func marshalIdentity(id identity) ([]byte, error) {
 	return output, nil
 }
 
-func isIdentityEnvelope(data []byte) bool {
+func IsEnvelope(data []byte) bool {
 	var fields map[string]json.RawMessage
 	defer func() {
 		for _, raw := range fields {
 			clear(raw)
 		}
 	}()
-	if validateJSONCharacters(data) != nil || json.Unmarshal(data, &fields) != nil {
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &fields) != nil {
 		return false
 	}
 	_, wrapped := fields["envelope"]
@@ -77,12 +76,12 @@ func isIdentityEnvelope(data []byte) bool {
 	return wrapped || bare
 }
 
-func importIdentity(data, passphrase []byte) (identity, error) {
-	if len(data) > maxKeyInputSize {
-		return identity{}, errors.New("鍵の入力は 64 KiB 以下にしてください")
+func Import(data, passphrase []byte) (didkey.Identity, error) {
+	if len(data) > jsoninput.MaxKeySize {
+		return didkey.Identity{}, errors.New("鍵の入力は 64 KiB 以下にしてください")
 	}
-	if err := validateJSONCharacters(data); err != nil {
-		return identity{}, err
+	if err := jsoninput.ValidateCharacters(data); err != nil {
+		return didkey.Identity{}, err
 	}
 
 	var fields map[string]json.RawMessage
@@ -94,48 +93,48 @@ func importIdentity(data, passphrase []byte) (identity, error) {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		key, err := parsePKCS8(bytes.TrimSpace(data))
 		if err != nil {
-			return identity{}, errors.New("鍵文書または PKCS#8 の形式が不正です")
+			return didkey.Identity{}, errors.New("鍵文書または PKCS#8 の形式が不正です")
 		}
-		return identity{DID: didFromPublicKey(key.Public().(ed25519.PublicKey)), PrivateKey: key}, nil
+		return didkey.Identity{DID: didkey.FromPublicKey(key.Public().(ed25519.PublicKey)), PrivateKey: key}, nil
 	}
 	raw, wrapped := fields["envelope"]
 	_, bare := fields["cipherText"]
 	if wrapped || bare {
 		if bare && wrapped {
-			return identity{}, errors.New("暗号化された鍵の形式が曖昧です")
+			return didkey.Identity{}, errors.New("暗号化された鍵の形式が曖昧です")
 		}
 		if !wrapped {
 			raw = data
 		}
-		var p encryptedPayload
+		var p EncryptedPayload
 		if json.Unmarshal(raw, &p) != nil {
-			return identity{}, errors.New("暗号化された鍵の形式が不正です")
+			return didkey.Identity{}, errors.New("暗号化された鍵の形式が不正です")
 		}
-		plain, err := decryptEnvelope(p, passphrase)
+		plain, err := DecryptEnvelope(p, passphrase)
 		if err != nil {
-			return identity{}, err
+			return didkey.Identity{}, err
 		}
 		defer clear(plain)
-		id, err := parseIdentityDocument(plain)
+		id, err := ParseIdentityDocument(plain)
 		if err != nil {
-			return identity{}, err
+			return didkey.Identity{}, err
 		}
 		var did string
 		if wrapped && (json.Unmarshal(fields["did"], &did) != nil || did != id.DID) {
 			clear(id.PrivateKey)
-			return identity{}, errors.New("書き出しデータの DID と鍵が一致しません")
+			return didkey.Identity{}, errors.New("書き出しデータの DID と鍵が一致しません")
 		}
 		return id, nil
 	}
 	return identityFromFields(fields)
 }
 
-func parseIdentityDocument(data []byte) (identity, error) {
-	if len(data) > maxKeyInputSize {
-		return identity{}, errors.New("復号した鍵文書は 64 KiB 以下にしてください")
+func ParseIdentityDocument(data []byte) (didkey.Identity, error) {
+	if len(data) > jsoninput.MaxKeySize {
+		return didkey.Identity{}, errors.New("復号した鍵文書は 64 KiB 以下にしてください")
 	}
-	if err := validateJSONCharacters(data); err != nil {
-		return identity{}, err
+	if err := jsoninput.ValidateCharacters(data); err != nil {
+		return didkey.Identity{}, err
 	}
 
 	var fields map[string]json.RawMessage
@@ -145,43 +144,43 @@ func parseIdentityDocument(data []byte) (identity, error) {
 		}
 	}()
 	if json.Unmarshal(data, &fields) != nil || fields == nil {
-		return identity{}, errors.New("鍵文書の JSON が不正です")
+		return didkey.Identity{}, errors.New("鍵文書の JSON が不正です")
 	}
 	return identityFromFields(fields)
 }
 
-func identityFromFields(fields map[string]json.RawMessage) (identity, error) {
+func identityFromFields(fields map[string]json.RawMessage) (didkey.Identity, error) {
 	var der []byte
 	defer func() { clear(der) }()
 	var did string
 	raw := bytes.TrimSpace(fields["privateKeyPkcs8"])
 	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &der) != nil || json.Unmarshal(fields["did"], &did) != nil {
-		return identity{}, errors.New("鍵文書に DID と PKCS#8 が必要です")
+		return didkey.Identity{}, errors.New("鍵文書に DID と PKCS#8 が必要です")
 	}
 	key, err := parsePKCS8DER(der)
 	if err != nil {
-		return identity{}, errors.New("PKCS#8 の形式が不正です")
+		return didkey.Identity{}, errors.New("PKCS#8 の形式が不正です")
 	}
-	actual := didFromPublicKey(key.Public().(ed25519.PublicKey))
+	actual := didkey.FromPublicKey(key.Public().(ed25519.PublicKey))
 	if actual != did {
 		clear(key)
-		return identity{}, errors.New("DID と秘密鍵が一致しません")
+		return didkey.Identity{}, errors.New("DID と秘密鍵が一致しません")
 	}
 	for name, expected := range map[string]string{"method": "did:key", "keyType": "Ed25519", "publicKeyMultibase": strings.TrimPrefix(did, "did:key:")} {
 		if raw, ok := fields[name]; ok {
 			var value string
 			if json.Unmarshal(raw, &value) != nil || value != expected {
 				clear(key)
-				return identity{}, fmt.Errorf("鍵文書の %s が鍵と一致しません", name)
+				return didkey.Identity{}, fmt.Errorf("鍵文書の %s が鍵と一致しません", name)
 			}
 		}
 	}
 	var created string
 	_ = json.Unmarshal(fields["createdAt"], &created)
-	return identity{DID: did, CreatedAt: created, PrivateKey: key}, nil
+	return didkey.Identity{DID: did, CreatedAt: created, PrivateKey: key}, nil
 }
 
-type keyStoreDocument struct {
+type Document struct {
 	Type      string `json:"type"`
 	Version   int    `json:"v"`
 	DID       string `json:"did"`
@@ -189,63 +188,63 @@ type keyStoreDocument struct {
 	Key       string `json:"key"`
 }
 
-func readKeyStore(dir string) (keyStoreDocument, error) {
-	var document keyStoreDocument
-	data, err := readInput(filepath.Join(dir, "identity.json"), nil)
+func Read(dir string) (Document, error) {
+	var document Document
+	data, err := jsoninput.Read(filepath.Join(dir, "identity.json"), nil)
 	if err != nil {
 		return document, err
 	}
-	if err := validateJSONCharacters(data); err != nil {
+	if err := jsoninput.ValidateCharacters(data); err != nil {
 		return document, err
 	}
 	if json.Unmarshal(data, &document) != nil || document.Type != "tc-sign:keystore" || document.Version != 1 || document.Key == "" {
 		return document, errors.New("identity.json の形式が不正です")
 	}
-	if _, err := publicKeyFromDID(document.DID); err != nil {
+	if _, err := didkey.ToPublicKey(document.DID); err != nil {
 		return document, errors.New("identity.json の DID が不正です")
 	}
 	return document, nil
 }
 
-func readDID(dir string) (string, error) {
-	document, err := readKeyStore(dir)
+func ReadDID(dir string) (string, error) {
+	document, err := Read(dir)
 	return document.DID, err
 }
 
-func loadIdentity(dir string, password []byte) (identity, error) {
+func LoadIdentity(dir string, password []byte) (didkey.Identity, error) {
 	if len(password) == 0 {
-		return identity{}, errors.New("空のパスワードは使えません")
+		return didkey.Identity{}, errors.New("空のパスワードは使えません")
 	}
-	document, err := readKeyStore(dir)
+	document, err := Read(dir)
 	if err != nil {
-		return identity{}, err
+		return didkey.Identity{}, err
 	}
 	secret, err := age.NewScryptIdentity(string(password))
 	if err != nil {
-		return identity{}, errors.New("パスワードを読み込めません")
+		return didkey.Identity{}, errors.New("パスワードを読み込めません")
 	}
 	secret.SetMaxWorkFactor(20)
 	reader, err := age.Decrypt(armor.NewReader(strings.NewReader(document.Key)), secret)
 	if err != nil {
-		return identity{}, errors.New("鍵を復号できません（パスワード、形式、破損を確認してください）")
+		return didkey.Identity{}, errors.New("鍵を復号できません（パスワード、形式、破損を確認してください）")
 	}
-	plain, err := readLimitedInput(reader)
+	plain, err := jsoninput.ReadLimited(reader)
 	defer clear(plain)
 	if err != nil {
-		return identity{}, fmt.Errorf("暗号化された鍵の完全性または上限を確認できません: %w", err)
+		return didkey.Identity{}, fmt.Errorf("暗号化された鍵の完全性または上限を確認できません: %w", err)
 	}
-	id, err := parseIdentityDocument(plain)
+	id, err := ParseIdentityDocument(plain)
 	if err != nil {
-		return identity{}, err
+		return didkey.Identity{}, err
 	}
 	if document.DID != id.DID || document.CreatedAt != id.CreatedAt {
 		clear(id.PrivateKey)
-		return identity{}, errors.New("identity.json の DID または createdAt と復号した鍵が一致しません")
+		return didkey.Identity{}, errors.New("identity.json の DID または createdAt と復号した鍵が一致しません")
 	}
 	return id, nil
 }
 
-func lockKeyStore(dir string) (func(), error) {
+func Lock(dir string) (func(), error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -264,24 +263,24 @@ func lockKeyStore(dir string) (func(), error) {
 	return func() { os.Remove(path) }, nil
 }
 
-func saveIdentity(dir string, id identity, password []byte, force bool) error {
+func SaveIdentity(dir string, id didkey.Identity, password []byte, force bool) error {
 	if len(password) == 0 {
 		return errors.New("空のパスワードは使えません")
 	}
-	plain, err := marshalIdentity(id)
+	plain, err := MarshalIdentity(id)
 	if err != nil {
 		return err
 	}
 	defer clear(plain)
-	if len(plain) > maxKeyInputSize {
+	if len(plain) > jsoninput.MaxKeySize {
 		return errors.New("鍵文書は 64 KiB 以下にしてください")
 	}
 	recipient, err := age.NewScryptRecipient(string(password))
 	if err != nil {
 		return errors.New("パスワードを読み込めません")
 	}
-	if scryptWorkFactor != 0 {
-		recipient.SetWorkFactor(scryptWorkFactor)
+	if ScryptWorkFactor != 0 {
+		recipient.SetWorkFactor(ScryptWorkFactor)
 	}
 	var encrypted bytes.Buffer
 	armored := armor.NewWriter(&encrypted)
@@ -298,21 +297,21 @@ func saveIdentity(dir string, id identity, password []byte, force bool) error {
 	if err = armored.Close(); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(keyStoreDocument{"tc-sign:keystore", 1, id.DID, id.CreatedAt, encrypted.String()}, "", "  ")
+	data, err := json.MarshalIndent(Document{"tc-sign:keystore", 1, id.DID, id.CreatedAt, encrypted.String()}, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	if len(data) > maxKeyInputSize {
+	if len(data) > jsoninput.MaxKeySize {
 		return errors.New("鍵ストアは 64 KiB 以下にしてください")
 	}
-	unlock, err := lockKeyStore(dir)
+	unlock, err := Lock(dir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	path := filepath.Join(dir, "identity.json")
-	old, err := readInput(path, nil)
+	old, err := jsoninput.Read(path, nil)
 	exists := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -325,7 +324,7 @@ func saveIdentity(dir string, id identity, password []byte, force bool) error {
 	if force {
 		suffix := ".bak-" + time.Now().UTC().Format("20060102T150405.000000000Z")
 		if exists {
-			if err := writeExclusive(path+suffix, old, 0600); err != nil {
+			if err := fileio.WriteExclusive(path+suffix, old, 0600); err != nil {
 				return fmt.Errorf("既存鍵の退避: %w", err)
 			}
 		}
@@ -338,7 +337,7 @@ func saveIdentity(dir string, id identity, password []byte, force bool) error {
 			return err
 		}
 	}
-	if err := writeAtomic(path, data, 0600); err != nil {
+	if err := fileio.WriteAtomic(path, data, 0600); err != nil {
 		if delegationBackup != "" {
 			return errors.Join(err, os.Rename(delegationBackup, delegationPath))
 		}
@@ -347,86 +346,34 @@ func saveIdentity(dir string, id identity, password []byte, force bool) error {
 	return nil
 }
 
-// 完成した一時ファイルを排他的に確保した出力先へ公開します。
-func writeExclusive(filename string, data []byte, mode os.FileMode) (err error) {
-	reserved, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-	if err != nil {
-		return err
-	}
-	if err = reserved.Close(); err != nil {
-		os.Remove(filename)
-		return err
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(filename))
-		}
-	}()
-	return writeAtomic(filename, data, mode)
-}
-
-func writeAtomic(filename string, data []byte, mode os.FileMode) (err error) {
-	temp, err := os.CreateTemp(filepath.Dir(filename), ".tc-sign-")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	defer temp.Close()
-	if err = temp.Chmod(mode); err != nil {
-		return err
-	}
-	if _, err = temp.Write(data); err != nil {
-		return err
-	}
-	if err = temp.Sync(); err != nil {
-		return err
-	}
-	if err = temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, filename)
-}
-
-func loadDelegation(dir string) (map[string]any, error) {
-	data, err := readInput(filepath.Join(dir, "delegation.json"), nil)
+func LoadDelegation(dir string) (map[string]any, error) {
+	data, err := jsoninput.Read(filepath.Join(dir, "delegation.json"), nil)
 	if err != nil {
 		return nil, err
 	}
 	var d map[string]any
-	if validateJSONCharacters(data) != nil || json.Unmarshal(data, &d) != nil || d == nil {
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &d) != nil || d == nil {
 		return nil, errors.New("委任ファイルの JSON が不正です")
 	}
 	return d, nil
 }
 
-// 委任は仕様の 6 フィールドだけを保存する。未知のフィールドは署名対象外なので持ち越さない。
-func delegationFields(d map[string]any) map[string]any {
-	fields := make(map[string]any, 6)
-	for _, key := range []string{"v", "root", "leaf", "iat", "exp", "sig"} {
-		if value, ok := d[key]; ok {
-			fields[key] = value
-		}
-	}
-	return fields
-}
-
-func saveDelegation(dir string, d map[string]any) error {
-	data, err := json.MarshalIndent(delegationFields(d), "", "  ")
+func SaveDelegation(dir string, d map[string]any) error {
+	data, err := json.MarshalIndent(sign.DelegationFields(d), "", "  ")
 	if err != nil {
 		return err
 	}
-	if len(data)+1 > maxKeyInputSize {
+	if len(data)+1 > jsoninput.MaxKeySize {
 		return errors.New("委任ファイルは 64 KiB 以下にしてください")
 	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, "delegation.json"), append(data, '\n'), 0600)
+	return fileio.WriteAtomic(filepath.Join(dir, "delegation.json"), append(data, '\n'), 0600)
 }
 
-func unlinkDelegation(dir string) error {
-	unlock, err := lockKeyStore(dir)
+func UnlinkDelegation(dir string) error {
+	unlock, err := Lock(dir)
 	if err != nil {
 		return err
 	}

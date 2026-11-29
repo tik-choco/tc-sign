@@ -1,19 +1,20 @@
-package main
+package jsoninput
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strconv"
 	"unicode/utf8"
 )
 
-const maxKeyInputSize = 64 * 1024
+const MaxKeySize = 64 * 1024
 
-func readLimitedInput(reader io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(reader, maxKeyInputSize+1))
-	if err == nil && len(data) > maxKeyInputSize {
+func ReadLimited(reader io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, MaxKeySize+1))
+	if err == nil && len(data) > MaxKeySize {
 		err = errors.New("入力は 64 KiB 以下にしてください")
 	}
 	if err != nil {
@@ -24,7 +25,7 @@ func readLimitedInput(reader io.Reader) ([]byte, error) {
 }
 
 // encoding/json が置換文字へ正規化する前に、生の文字とエスケープを検査します。
-func validateJSONCharacters(data []byte) error {
+func ValidateCharacters(data []byte) error {
 	invalid := errors.New("JSON の UTF-8 または Unicode エスケープが不正です")
 	if !utf8.Valid(data) {
 		return invalid
@@ -72,8 +73,8 @@ func validateJSONCharacters(data []byte) error {
 }
 
 // 全トークンを見るため、未知フィールドと重複キーで隠れた数値も検査されます。
-func validateSignatureJSON(data []byte) error {
-	if err := validateJSONCharacters(data); err != nil {
+func ValidateSignature(data []byte) error {
+	if err := ValidateCharacters(data); err != nil {
 		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -96,4 +97,19 @@ func validateSignatureJSON(data []byte) error {
 			return errors.New("署名ファイルの数値は絶対値 2^53−1 以下の整数で指定してください")
 		}
 	}
+}
+
+func Read(path string, stdin io.Reader) ([]byte, error) {
+	if path != "-" {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		return ReadLimited(file)
+	}
+	if stdin == nil {
+		return nil, errors.New("標準入力を読み込めません")
+	}
+	return ReadLimited(stdin)
 }

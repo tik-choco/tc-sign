@@ -1,4 +1,4 @@
-package main
+package sign
 
 import (
 	"bytes"
@@ -13,12 +13,16 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/jsoninput"
+	"github.com/tik-choco/tc-sign/internal/stablejson"
 )
 
-const maxSignatureSize = 1 << 20
+const MaxSignatureSize = 1 << 20
 
 // 署名文書は公開情報だけを保持する。
-type verificationResult struct {
+type Result struct {
 	Valid      bool                    `json:"valid"`
 	Signer     verificationSigner      `json:"signer"`
 	SignedAt   string                  `json:"signedAt"`
@@ -88,8 +92,8 @@ func hashFile(path string) (int64, string, error) {
 	return size, hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func prettySignature(value any) ([]byte, error) {
-	raw, err := stableJSON(value)
+func PrettySignature(value any) ([]byte, error) {
+	raw, err := stablejson.Marshal(value)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +105,7 @@ func prettySignature(value any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func signFile(path string, id identity, comment *string, delegation map[string]any, now time.Time) ([]byte, error) {
+func File(path string, id didkey.Identity, comment *string, delegation map[string]any, now time.Time) ([]byte, error) {
 	size, digest, err := hashFile(path)
 	if err != nil {
 		return nil, err
@@ -109,39 +113,39 @@ func signFile(path string, id identity, comment *string, delegation map[string]a
 	wire := map[string]any{
 		"type": "tc-sign:signature", "v": float64(1), "fromId": id.DID,
 		"file":     map[string]any{"name": filepath.Base(path), "size": float64(size), "sha256": digest},
-		"signedAt": formatTime(now),
+		"signedAt": FormatTime(now),
 	}
 	if comment != nil {
 		wire["comment"] = *comment
 	}
 	if delegation != nil {
-		if err := verifyDelegation(delegation, now, id.DID); err != nil {
+		if err := VerifyDelegation(delegation, now, id.DID); err != nil {
 			return nil, fmt.Errorf("委任が無効です: %w", err)
 		}
-		wire["delegation"] = delegationFields(delegation)
+		wire["delegation"] = DelegationFields(delegation)
 	}
-	if err := signWire(wire, id.PrivateKey); err != nil {
+	if err := Wire(wire, id.PrivateKey); err != nil {
 		return nil, err
 	}
-	data, err := prettySignature(wire)
+	data, err := PrettySignature(wire)
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > maxSignatureSize {
+	if len(data) > MaxSignatureSize {
 		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
 	}
-	if err := validateSignatureJSON(data); err != nil {
+	if err := jsoninput.ValidateSignature(data); err != nil {
 		return nil, err
 	}
 	return data, nil
 }
 
-func readSignature(path string) ([]byte, error) {
+func ReadSignature(path string) ([]byte, error) {
 	info, err := regularFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() > maxSignatureSize {
+	if info.Size() > MaxSignatureSize {
 		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
 	}
 	f, opened, err := openRegularFile(path)
@@ -149,20 +153,20 @@ func readSignature(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if opened.Size() > maxSignatureSize {
+	if opened.Size() > MaxSignatureSize {
 		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxSignatureSize+1))
+	data, err := io.ReadAll(io.LimitReader(f, MaxSignatureSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("署名ファイルを読み込めません: %w", err)
 	}
-	if len(data) > maxSignatureSize {
+	if len(data) > MaxSignatureSize {
 		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
 	}
 	return data, nil
 }
 
-func detectSignature(path string) (bool, error) {
+func DetectSignature(path string) (bool, error) {
 	info, err := regularFile(path)
 	if err != nil {
 		return false, err
@@ -170,15 +174,15 @@ func detectSignature(path string) (bool, error) {
 	if strings.EqualFold(filepath.Ext(path), ".tcsig") {
 		return true, nil
 	}
-	if info.Size() > maxSignatureSize {
+	if info.Size() > MaxSignatureSize {
 		return false, nil
 	}
-	data, err := readSignature(path)
+	data, err := ReadSignature(path)
 	if err != nil {
 		return false, err
 	}
 	var value map[string]json.RawMessage
-	if validateJSONCharacters(data) != nil || json.Unmarshal(data, &value) != nil {
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &value) != nil {
 		return false, nil
 	}
 	var kind string
@@ -188,25 +192,25 @@ func detectSignature(path string) (bool, error) {
 	return kind == "tc-sign:signature", nil
 }
 
-func signatureTarget(path, name string) (string, error) {
+func SignatureTarget(path, name string) (string, error) {
 	if !filepath.IsLocal(name) || name == "." || strings.ContainsAny(name, `/\:`) || strings.ContainsRune(name, 0) {
 		return "", errors.New("署名ファイルの対象名が不正です")
 	}
 	return filepath.Join(filepath.Dir(path), name), nil
 }
 
-func verifyFile(path, sigPath, expect string) (verificationResult, error) {
-	result := verificationResult{Errors: []string{}}
-	invalid := func(message string) (verificationResult, error) {
+func VerifyFile(path, sigPath, expect string) (Result, error) {
+	result := Result{Errors: []string{}}
+	invalid := func(message string) (Result, error) {
 		result.Errors = append(result.Errors, message)
 		return result, nil
 	}
-	data, err := readSignature(sigPath)
+	data, err := ReadSignature(sigPath)
 	if err != nil {
 		return result, err
 	}
 	var wire map[string]any
-	if validateSignatureJSON(data) != nil || json.Unmarshal(data, &wire) != nil || wire == nil {
+	if jsoninput.ValidateSignature(data) != nil || json.Unmarshal(data, &wire) != nil || wire == nil {
 		return invalid("署名ファイルの JSON が不正です")
 	}
 	if wire["type"] != "tc-sign:signature" || wire["v"] != float64(1) {
@@ -216,7 +220,7 @@ func verifyFile(path, sigPath, expect string) (verificationResult, error) {
 	if !ok {
 		return invalid("署名者の DID が不正です")
 	}
-	if _, err := publicKeyFromDID(leaf); err != nil {
+	if _, err := didkey.ToPublicKey(leaf); err != nil {
 		return invalid("署名者の DID が不正です")
 	}
 	result.Signer = verificationSigner{ID: leaf, Leaf: leaf}
@@ -256,7 +260,7 @@ func verifyFile(path, sigPath, expect string) (verificationResult, error) {
 		return invalid("電子署名が一致しません")
 	}
 	if path == "" {
-		path, err = signatureTarget(sigPath, name)
+		path, err = SignatureTarget(sigPath, name)
 		if err != nil {
 			return result, err
 		}
@@ -274,7 +278,7 @@ func verifyFile(path, sigPath, expect string) (verificationResult, error) {
 		if object, ok := delegation.(map[string]any); ok {
 			result.Delegation.Iat, _ = object["iat"].(string)
 			result.Delegation.Exp, _ = object["exp"].(string)
-			if verifyDelegation(delegation, signedTime, leaf) == nil {
+			if VerifyDelegation(delegation, signedTime, leaf) == nil {
 				root, _ := object["root"].(string)
 				result.Delegation.Valid = true
 				result.Signer = verificationSigner{ID: root, Root: root, Leaf: leaf, Delegated: true}
@@ -288,7 +292,7 @@ func verifyFile(path, sigPath, expect string) (verificationResult, error) {
 	return result, nil
 }
 
-func printVerification(out io.Writer, result verificationResult) error {
+func PrintVerification(out io.Writer, result Result) error {
 	var text strings.Builder
 	if result.Valid {
 		fmt.Fprintln(&text, "署名は有効です")

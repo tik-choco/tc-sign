@@ -1,4 +1,4 @@
-package main
+package sign
 
 import (
 	"crypto/ed25519"
@@ -7,20 +7,23 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/stablejson"
 )
 
-func formatTime(value time.Time) string { return value.UTC().Format("2006-01-02T15:04:05.000Z") }
+func FormatTime(value time.Time) string { return value.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func delegationPayload(d map[string]any) ([]byte, error) {
-	return stableJSON(map[string]any{"v": d["v"], "root": d["root"], "leaf": d["leaf"], "iat": d["iat"], "exp": d["exp"]})
+	return stablejson.Marshal(map[string]any{"v": d["v"], "root": d["root"], "leaf": d["leaf"], "iat": d["iat"], "exp": d["exp"]})
 }
 
-func issueDelegation(key ed25519.PrivateKey, leaf string, now time.Time, ttl time.Duration) (map[string]any, error) {
+func IssueDelegation(key ed25519.PrivateKey, leaf string, now time.Time, ttl time.Duration) (map[string]any, error) {
 	if len(key) != ed25519.PrivateKeySize {
 		return nil, errors.New("署名鍵の長さが正しくありません")
 	}
-	root := didFromPublicKey(key.Public().(ed25519.PublicKey))
-	if _, err := publicKeyFromDID(leaf); err != nil {
+	root := didkey.FromPublicKey(key.Public().(ed25519.PublicKey))
+	if _, err := didkey.ToPublicKey(leaf); err != nil {
 		return nil, err
 	}
 	if root == leaf {
@@ -29,7 +32,7 @@ func issueDelegation(key ed25519.PrivateKey, leaf string, now time.Time, ttl tim
 	if ttl <= 0 || ttl > 400*24*time.Hour {
 		return nil, errors.New("委任の期間は 0 日を超え 400 日以内にしてください")
 	}
-	d := map[string]any{"v": float64(1), "root": root, "leaf": leaf, "iat": formatTime(now), "exp": formatTime(now.Add(ttl))}
+	d := map[string]any{"v": float64(1), "root": root, "leaf": leaf, "iat": FormatTime(now), "exp": FormatTime(now.Add(ttl))}
 	payload, err := delegationPayload(d)
 	if err != nil {
 		return nil, err
@@ -38,13 +41,13 @@ func issueDelegation(key ed25519.PrivateKey, leaf string, now time.Time, ttl tim
 	return d, nil
 }
 
-func verifyDelegation(value any, now time.Time, expectedLeaf string) error {
+func VerifyDelegation(value any, now time.Time, expectedLeaf string) error {
 	invalid := errors.New("委任が無効です")
 	d, ok := value.(map[string]any)
 	if !ok {
 		return invalid
 	}
-	version, err := stableJSON(d["v"])
+	version, err := stablejson.Marshal(d["v"])
 	if err != nil || string(version) != "1" {
 		return invalid
 	}
@@ -56,11 +59,11 @@ func verifyDelegation(value any, now time.Time, expectedLeaf string) error {
 		}
 		fields[field] = text
 	}
-	root, err := publicKeyFromDID(fields["root"])
+	root, err := didkey.ToPublicKey(fields["root"])
 	if err != nil {
 		return invalid
 	}
-	if _, err := publicKeyFromDID(fields["leaf"]); err != nil {
+	if _, err := didkey.ToPublicKey(fields["leaf"]); err != nil {
 		return invalid
 	}
 	if fields["root"] == fields["leaf"] {
@@ -94,7 +97,7 @@ func verifyDelegation(value any, now time.Time, expectedLeaf string) error {
 	return nil
 }
 
-func parseTTL(value string) (time.Duration, error) {
+func ParseTTL(value string) (time.Duration, error) {
 	invalid := errors.New("委任の期間は 1〜365 日の整数と s/m/h/d 接尾辞で指定してください")
 	value = strings.ToLower(strings.TrimSpace(value))
 	if value == "" {
@@ -135,4 +138,15 @@ func parseTTL(value string) (time.Duration, error) {
 		return 0, invalid
 	}
 	return ttl, nil
+}
+
+// 委任は仕様の 6 フィールドだけを保存する。未知のフィールドは署名対象外なので持ち越さない。
+func DelegationFields(d map[string]any) map[string]any {
+	fields := make(map[string]any, 6)
+	for _, key := range []string{"v", "root", "leaf", "iat", "exp", "sig"} {
+		if value, ok := d[key]; ok {
+			fields[key] = value
+		}
+	}
+	return fields
 }

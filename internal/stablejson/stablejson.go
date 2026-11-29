@@ -1,4 +1,4 @@
-package main
+package stablejson
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-func stableJSON(value any) ([]byte, error) {
+func Marshal(value any) ([]byte, error) {
 	var output bytes.Buffer
 	if err := appendStableJSON(&output, value); err != nil {
 		return nil, err

@@ -1,4 +1,4 @@
-package main
+package keystore
 
 import (
 	"crypto/aes"
@@ -10,9 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"unicode/utf8"
+
+	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/jsoninput"
 )
 
-type encryptedPayload struct {
+type EncryptedPayload struct {
 	Version    int    `json:"version"`
 	Algorithm  string `json:"algorithm"`
 	KDF        string `json:"kdf"`
@@ -22,8 +25,8 @@ type encryptedPayload struct {
 	CipherText string `json:"cipherText"`
 }
 
-func encryptEnvelope(plain, passphrase []byte) (encryptedPayload, error) {
-	var p encryptedPayload
+func EncryptEnvelope(plain, passphrase []byte) (EncryptedPayload, error) {
+	var p EncryptedPayload
 	if len(passphrase) == 0 {
 		return p, errors.New("パスフレーズが必要です")
 	}
@@ -48,10 +51,10 @@ func encryptEnvelope(plain, passphrase []byte) (encryptedPayload, error) {
 		return p, err
 	}
 	encrypted := gcm.Seal(nil, iv, plain, nil)
-	return encryptedPayload{1, "AES-GCM", "PBKDF2-SHA256", 210000, base64.StdEncoding.EncodeToString(salt), base64.StdEncoding.EncodeToString(iv), base64.StdEncoding.EncodeToString(encrypted)}, nil
+	return EncryptedPayload{1, "AES-GCM", "PBKDF2-SHA256", 210000, base64.StdEncoding.EncodeToString(salt), base64.StdEncoding.EncodeToString(iv), base64.StdEncoding.EncodeToString(encrypted)}, nil
 }
 
-func decryptEnvelope(p encryptedPayload, passphrase []byte) ([]byte, error) {
+func DecryptEnvelope(p EncryptedPayload, passphrase []byte) ([]byte, error) {
 	if len(passphrase) == 0 {
 		return nil, errors.New("パスフレーズが必要です")
 	}
@@ -90,23 +93,23 @@ func decryptEnvelope(p encryptedPayload, passphrase []byte) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("復号できません（パスフレーズ、形式、破損を確認してください）")
 	}
-	if len(plain) > maxKeyInputSize {
+	if len(plain) > jsoninput.MaxKeySize {
 		clear(plain)
 		return nil, errors.New("復号した鍵文書は 64 KiB 以下にしてください")
 	}
 	return plain, nil
 }
 
-func exportIdentity(id identity, passphrase []byte) ([]byte, error) {
+func Export(id didkey.Identity, passphrase []byte) ([]byte, error) {
 	if utf8.RuneCount(passphrase) < 8 {
 		return nil, errors.New("書き出し用パスフレーズは8文字以上にしてください")
 	}
-	plain, err := marshalIdentity(id)
+	plain, err := MarshalIdentity(id)
 	if err != nil {
 		return nil, err
 	}
 	defer clear(plain)
-	p, err := encryptEnvelope(plain, passphrase)
+	p, err := EncryptEnvelope(plain, passphrase)
 	if err != nil {
 		return nil, err
 	}

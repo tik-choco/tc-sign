@@ -7,20 +7,47 @@ Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズ�
 Go 1.26以上を使用します。初回は依存ライブラリのダウンロードにインターネット接続が必要です。
 
 ```powershell
-go build -o tc-sign.exe .
+go build -o tc-sign.exe ./cmd/tc-sign
 .\tc-sign.exe --help
 ```
 
 Linux / macOS
 
 ```sh
-go build -o tc-sign .
+go build -o tc-sign ./cmd/tc-sign
 ./tc-sign --help
 ```
 
+## インストール
+
+Go 1.26以上を使用します。リポジトリを取得せずにインストールするには、次のコマンドを実行します。
+
+```sh
+go install github.com/tik-choco/tc-sign/cmd/tc-sign@latest
+```
+
+ソースからインストールする場合は、リポジトリのルートディレクトリで実行します。`just install` でも同じ操作ができます。
+
+```sh
+go install ./cmd/tc-sign
+```
+
+インストール先は `go env GOBIN` で確認できます。GOBINが空の場合は、GOPATH（`go env GOPATH`）の最初のディレクトリの `bin` が使われます。このディレクトリをPATHに登録すると、どのディレクトリからでも `tc-sign` を実行できます。以下は現在のPowerShellでPATHに追加する例です。
+
+```powershell
+$goBin = go env GOBIN
+if (-not $goBin) {
+    $goBin = Join-Path ((go env GOPATH) -split [IO.Path]::PathSeparator)[0] "bin"
+}
+$env:Path = "$goBin;$env:Path"
+tc-sign --help
+```
+
+次回以降も有効にするには、OSの環境変数の設定でインストール先をPATHに追加してください。
+
 ## 使い方
 
-`go install .` でインストールし、GoのbinディレクトリをPATHに登録すると、どのディレクトリからでも `tc-sign` を実行できます。以下はPowerShellの例です。
+以下はPowerShellの例です。
 
 ```powershell
 # 署名鍵を作成

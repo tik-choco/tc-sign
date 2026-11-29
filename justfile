@@ -6,7 +6,7 @@ default:
 
 # CLI をビルドします。
 build:
-    go build ./...
+    go build ./cmd/tc-sign
 
 # テストを実行します。
 test:
@@ -21,4 +21,4 @@ check: vet test build
 
 # CLI を Go の bin ディレクトリにインストールします。
 install:
-    go install .
+    go install ./cmd/tc-sign
