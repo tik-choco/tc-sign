@@ -143,7 +143,8 @@ sera の規則に揃えます: 対話端末では表示せずに入力(新規作
 ## 6. テスト
 
 - **互換ベクタ**(mistl のテストからそのまま転記。TypeScript 実装が生成した値)
-  - mistl `src/wiresign.rs` の固定 seed とそこから導かれる DID(値は `compat_test.go` に転記)
+  - mistl `src/wiresign.rs` の固定 DID: DID と公開鍵の往復が一致すること(値は `compat_test.go` に転記)
+  - 署名・委任の発行の確認には、テスト内で作るダミー鍵を使う
   - mistl `src/wiresign.rs` の 6 件の wire / 期待ペイロード / 署名: 安定文字列化が期待ペイロードと一致し、署名が検証できること(数値・日本語・エスケープ・入れ子・null を含む)
   - mistl `src/identity/delegation.rs` の TS 署名済み委任(root は上記の DID。leaf・iat・exp・sig の値は `compat_test.go` に転記)が 2026-02-01 で有効、期間外・改ざん・leaf 不一致で無効
 - PKCS#8: v1(seed のみ)と v2(公開鍵付き)の両方を読めること、v2 の公開鍵が違えば拒否
