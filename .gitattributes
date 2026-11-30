@@ -1,1 +1,8 @@
+# テキストは OS によらず作業ツリーでも LF に固定する(gofmt の検査と CI のため)
+* text=auto eol=lf
+
+# 中身のバイト列そのものがハッシュや署名の対象になるテストデータは、改行を変換しない
+*.tst binary
+*.tcsig binary
+*.der binary
 internal/timestamp/testdata/** -text
