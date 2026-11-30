@@ -108,8 +108,8 @@ self.addEventListener('message', async (event) => {
         expect: typeof msg.expect === 'string' ? msg.expect : '',
         requireTimestamp: Boolean(msg.requireTimestamp),
         nowMs: typeof msg.nowMs === 'number' ? msg.nowMs : Date.now(),
-        tzOffsetMinutes: typeof msg.tzOffsetMinutes === 'number' ? msg.tzOffsetMinutes : 0,
-        tzLabel: typeof msg.tzLabel === 'string' ? msg.tzLabel : '',
+        tzName: msg.tzName,
+        offsetAt: (ms) => -new Date(ms).getTimezoneOffset(),
         onProgress(readBytes) {
           const now = Date.now();
           if (readBytes >= totalSize || now - lastReported >= PROGRESS_INTERVAL_MS) {

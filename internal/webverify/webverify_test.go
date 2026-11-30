@@ -80,7 +80,7 @@ func makeSig(t *testing.T, id didkey.Identity, name string, data []byte, signedA
 }
 
 func TestHandleBasicAndExpectTrim(t *testing.T) {
-	jst := time.FixedZone("JST", 9*60*60)
+	tokyo := sign.LocationZone(time.FixedZone("Asia/Tokyo", 9*60*60))
 	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	id := dummyIdentity(1)
 	data := []byte("hello world")
@@ -88,11 +88,10 @@ func TestHandleBasicAndExpectTrim(t *testing.T) {
 
 	// 照合欄なし → 署名者が未確認
 	resp := Handle(Request{
-		Signature:     sig,
-		Content:       &memContent{name: "invoice.pdf", data: data},
-		Now:           now,
-		Location:      jst,
-		LocationLabel: "日本時間",
+		Signature: sig,
+		Content:   &memContent{name: "invoice.pdf", data: data},
+		Now:       now,
+		Zone:      tokyo,
 	})
 	if resp.Exit != 0 || resp.Result == nil || !resp.Result.Valid || resp.Explanation.Status != sign.ExplainSignerUnconfirmed {
 		t.Fatalf("未確認の応答が異なります: %+v", resp)
@@ -100,12 +99,11 @@ func TestHandleBasicAndExpectTrim(t *testing.T) {
 
 	// 照合欄に前後の空白・改行あり → 確認済み
 	resp = Handle(Request{
-		Signature:     sig,
-		Content:       &memContent{name: "invoice.pdf", data: data},
-		Expect:        "  \r\n" + id.DID + "\n\t ",
-		Now:           now,
-		Location:      jst,
-		LocationLabel: "日本時間",
+		Signature: sig,
+		Content:   &memContent{name: "invoice.pdf", data: data},
+		Expect:    "  \r\n" + id.DID + "\n\t ",
+		Now:       now,
+		Zone:      tokyo,
 	})
 	if resp.Exit != 0 || resp.Result == nil || !resp.Result.Valid || resp.Explanation.Status != sign.ExplainVerified {
 		t.Fatalf("照合欄トリムの応答が異なります: %+v", resp)
@@ -114,12 +112,11 @@ func TestHandleBasicAndExpectTrim(t *testing.T) {
 	// 照合欄不一致 → 無効 (exit 2)
 	other := dummyIdentity(2)
 	resp = Handle(Request{
-		Signature:     sig,
-		Content:       &memContent{name: "invoice.pdf", data: data},
-		Expect:        other.DID,
-		Now:           now,
-		Location:      jst,
-		LocationLabel: "日本時間",
+		Signature: sig,
+		Content:   &memContent{name: "invoice.pdf", data: data},
+		Expect:    other.DID,
+		Now:       now,
+		Zone:      tokyo,
 	})
 	if resp.Exit != 2 || resp.Result == nil || resp.Result.Valid || resp.Explanation.Status != sign.ExplainInvalid {
 		t.Fatalf("不一致の応答が異なります: %+v", resp)
@@ -156,7 +153,7 @@ func TestHandleChunkedRead4MiB(t *testing.T) {
 }
 
 func TestHandleTimestampAndErrors(t *testing.T) {
-	jst := time.FixedZone("JST", 9*60*60)
+	tokyo := sign.LocationZone(time.FixedZone("Asia/Tokyo", 9*60*60))
 	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	id := dummyIdentity(4)
 	data := []byte("doc")
@@ -176,12 +173,11 @@ func TestHandleTimestampAndErrors(t *testing.T) {
 
 	// Roots なし → 時刻証明は未確認
 	resp := Handle(Request{
-		Signature:     sig,
-		Content:       &memContent{name: "doc.txt", data: data},
-		Timestamp:     tok,
-		Now:           now,
-		Location:      jst,
-		LocationLabel: "日本時間",
+		Signature: sig,
+		Content:   &memContent{name: "doc.txt", data: data},
+		Timestamp: tok,
+		Now:       now,
+		Zone:      tokyo,
 	})
 	if resp.Exit != 0 || resp.Result.Time.Timestamp.Status != timestamp.StatusUnverified {
 		t.Fatalf("Roots なしの時刻証明状態が異なります: %+v", resp)
@@ -196,8 +192,7 @@ func TestHandleTimestampAndErrors(t *testing.T) {
 		RequireTimestamp: true,
 		Expect:           id.DID,
 		Now:              now,
-		Location:         jst,
-		LocationLabel:    "日本時間",
+		Zone:             tokyo,
 	})
 	if resp.Exit != 0 || resp.Result.Time.Timestamp.Status != timestamp.StatusVerified || resp.Explanation.Status != sign.ExplainVerified {
 		t.Fatalf("Roots ありの検証が異なります: %+v", resp)

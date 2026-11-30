@@ -142,6 +142,25 @@ func generate(outDir string) error {
 		return err
 	}
 
+	// 夏時間の開始をまたぐ委任期間と、その期間内の過去の署名日時。
+	dstStart := time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)
+	dstSignedAt := time.Date(2026, time.March, 10, 15, 0, 0, 0, time.UTC)
+	dstDelegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, dstStart, 30*24*time.Hour)
+	if err != nil {
+		return err
+	}
+	dstBytes := []byte("夏時間をまたぐ委任のテスト\n")
+	if err := os.WriteFile(filepath.Join(outDir, "delegated-dst.txt"), dstBytes, 0644); err != nil {
+		return err
+	}
+	dstSig, err := signBytes(leaf, "delegated-dst.txt", dstBytes, dstSignedAt, nil, dstDelegation)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "delegated-dst.txt.tcsig"), dstSig, 0644); err != nil {
+		return err
+	}
+
 	// 4. 壊れた署名ファイル
 	if err := os.WriteFile(filepath.Join(outDir, "broken.tcsig"), []byte("{invalid json"), 0644); err != nil {
 		return err

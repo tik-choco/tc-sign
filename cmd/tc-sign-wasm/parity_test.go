@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,19 +62,24 @@ func (c *parityContent) ReadAt(p []byte, off int64) (int, error) {
 }
 
 type jsCase struct {
-	Name             string      `json:"name"`
-	SignatureB64     *string     `json:"signatureB64,omitempty"`
-	Content          *jsCaseFile `json:"content,omitempty"`
-	TimestampB64     *string     `json:"timestampB64,omitempty"`
-	RootsB64         []string    `json:"rootsB64,omitempty"`
-	RevocationsB64   []string    `json:"revocationsB64,omitempty"`
-	SignersB64       *string     `json:"signersB64,omitempty"`
-	SignerName       string      `json:"signerName,omitempty"`
-	Expect           string      `json:"expect,omitempty"`
-	RequireTimestamp bool        `json:"requireTimestamp,omitempty"`
-	NowMs            int64       `json:"nowMs"`
-	TZOffsetMinutes  int         `json:"tzOffsetMinutes"`
-	TZLabel          string      `json:"tzLabel"`
+	Name             string       `json:"name"`
+	SignatureB64     *string      `json:"signatureB64,omitempty"`
+	Content          *jsCaseFile  `json:"content,omitempty"`
+	TimestampB64     *string      `json:"timestampB64,omitempty"`
+	RootsB64         []string     `json:"rootsB64,omitempty"`
+	RevocationsB64   []string     `json:"revocationsB64,omitempty"`
+	SignersB64       *string      `json:"signersB64,omitempty"`
+	SignerName       string       `json:"signerName,omitempty"`
+	Expect           string       `json:"expect,omitempty"`
+	RequireTimestamp bool         `json:"requireTimestamp,omitempty"`
+	NowMs            int64        `json:"nowMs"`
+	TZName           string       `json:"tzName"`
+	TZChanges        []zoneChange `json:"tzChanges"`
+}
+
+type zoneChange = struct {
+	FromUnixMs    int64
+	OffsetMinutes int
 }
 
 type jsCaseFile struct {
@@ -178,7 +184,12 @@ func TestWasmParityWithNative(t *testing.T) {
 	wasmExecPath := findWasmExec(t)
 
 	// 固定時刻・ダミー鍵・ダミー TSA を準備する。
-	jst := time.FixedZone("日本時間", 9*60*60)
+	tokyoChanges := []zoneChange{{FromUnixMs: 0, OffsetMinutes: 540}}
+	newYorkChanges := []zoneChange{
+		{FromUnixMs: 0, OffsetMinutes: -300},
+		{FromUnixMs: time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC).UnixMilli(), OffsetMinutes: -240},
+		{FromUnixMs: time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC).UnixMilli(), OffsetMinutes: -300},
+	}
 	baseTime := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	now := baseTime.Add(2 * time.Hour)
 
@@ -240,6 +251,20 @@ func TestWasmParityWithNative(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// 委任の開始・終了と署名・時刻証明・失効が、夏時間の前後にまたがる入力。
+	dstStart := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	dstSignedAt := time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
+	dstDel, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, dstStart, 30*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dstSig := paritySign(t, leaf, "invoice.txt", body, dstSignedAt, nil, dstDel)
+	dstTS := issueTS(dstSig, dstSignedAt.Add(time.Minute))
+	dstRev, err := sign.IssueRevocation(root.PrivateKey, leaf.DID, time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC), nil, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	signersList := []byte("山田デザイン事務所 root " + root.DID + "\n" + "個人鍵 " + leaf.DID + "\n")
 
 	// 4 MiB 超の大きなファイル(5 MiB + 17 バイト)を用意し、チャンク読み込みを確かめる。
@@ -255,9 +280,11 @@ func TestWasmParityWithNative(t *testing.T) {
 	largeSig := paritySign(t, leaf, "large.bin", largeData, baseTime, nil, nil)
 
 	type parityCase struct {
-		name string
-		req  webverify.Request
-		file *parityContent
+		name      string
+		req       webverify.Request
+		file      *parityContent
+		tzName    string
+		tzChanges []zoneChange
 	}
 
 	makeFile := func(name string, data []byte) *parityContent {
@@ -265,6 +292,13 @@ func TestWasmParityWithNative(t *testing.T) {
 	}
 
 	cases := []parityCase{
+		{
+			name:      "夏時間をまたぐ委任と失効",
+			file:      makeFile("invoice.txt", body),
+			req:       webverify.Request{Signature: dstSig, Timestamp: dstTS, Roots: [][]byte{tsa.RootPEM}, Revocations: [][]byte{dstRev}, Expect: root.DID},
+			tzName:    "America/New_York",
+			tzChanges: newYorkChanges,
+		},
 		{
 			name: "有効_照合欄で確認済み",
 			file: makeFile("invoice.txt", body),
@@ -423,12 +457,33 @@ func TestWasmParityWithNative(t *testing.T) {
 	for _, tc := range cases {
 		req := tc.req
 		req.Now = now
-		req.Location = jst
-		req.LocationLabel = "日本時間"
+		if tc.tzName == "" {
+			tc.tzName = "Asia/Tokyo"
+			tc.tzChanges = tokyoChanges
+		}
+		req.Zone = sign.TableZone(tc.tzName, tc.tzChanges)
 		if tc.file != nil {
 			req.Content = tc.file
 		}
 		resp := webverify.Handle(req)
+		if tc.name == "夏時間をまたぐ委任と失効" {
+			if resp.Exit != 0 || resp.Explanation.SignerKey == nil || resp.Explanation.Time == nil || len(resp.Explanation.Revocation) != 1 {
+				t.Fatalf("夏時間の入力を検証できませんでした: %+v", resp)
+			}
+			for _, want := range []string{
+				"2026年3月1日 7:00(UTC-05:00、America/New_York)",
+				"2026年3月31日 8:00(UTC-04:00、America/New_York)",
+			} {
+				if !strings.Contains(resp.Explanation.SignerKey.Text, want) {
+					t.Fatalf("委任の日時に %q がありません: %s", want, resp.Explanation.SignerKey.Text)
+				}
+			}
+			if !strings.Contains(resp.Explanation.Time.Text, "2026年3月10日 11:01(UTC-04:00、America/New_York)") ||
+				!strings.Contains(strings.Join(resp.Explanation.Time.Details, "\n"), "2026年3月10日 11:00(UTC-04:00、America/New_York)") ||
+				!strings.Contains(resp.Explanation.Revocation[0].Text, "2026年11月2日 7:00(UTC-05:00、America/New_York)") {
+				t.Fatalf("署名・時刻証明・失効の日時が正しくありません: %+v", resp.Explanation)
+			}
+		}
 		raw, err := json.Marshal(resp)
 		if err != nil {
 			t.Fatalf("%s: ネイティブ応答の JSON 化に失敗: %v", tc.name, err)
@@ -444,8 +499,8 @@ func TestWasmParityWithNative(t *testing.T) {
 			Expect:           req.Expect,
 			RequireTimestamp: req.RequireTimestamp,
 			NowMs:            now.UnixMilli(),
-			TZOffsetMinutes:  540,
-			TZLabel:          "日本時間",
+			TZName:           tc.tzName,
+			TZChanges:        tc.tzChanges,
 		}
 		for _, r := range req.Roots {
 			jc.RootsB64 = append(jc.RootsB64, base64.StdEncoding.EncodeToString(r))
@@ -502,5 +557,70 @@ func TestWasmParityWithNative(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPageUTCMatchesCLIJSON(t *testing.T) {
+	tmpDir := t.TempDir()
+	cliPath := filepath.Join(tmpDir, "tc-sign")
+	if runtime.GOOS == "windows" {
+		cliPath += ".exe"
+	}
+	buildCmd := exec.Command("go", "build", "-o", cliPath, "../tc-sign")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("CLI のビルドに失敗しました: %v\n%s", err, out)
+	}
+
+	id := parityDummyIdentity(0x44)
+	body := []byte("UTC 表示の確認\n")
+	signedAt := time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
+	sig := paritySign(t, id, "report.txt", body, signedAt, nil, nil)
+	filePath := filepath.Join(tmpDir, "report.txt")
+	if err := os.WriteFile(filePath, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filePath+".tcsig", sig, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(cliPath, "verify", "--json", "--expect", id.DID, filePath)
+	cmd.Env = append(os.Environ(), "TC_SIGN_HOME="+tmpDir, "TC_SIGN_TSA_ROOTS=")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("CLI の検証に失敗しました: %v\n%s", err, stderr.String())
+	}
+	var cliResult sign.Result
+	if err := json.Unmarshal(raw, &cliResult); err != nil {
+		t.Fatalf("CLI の JSON を解析できません: %v\n%s", err, raw)
+	}
+	cliSignedAt, err := time.Parse(time.RFC3339Nano, cliResult.SignedAt)
+	if err != nil || !cliSignedAt.Equal(signedAt) || !cliResult.Valid {
+		t.Fatalf("CLI の署名日時が異なります: %+v (%v)", cliResult, err)
+	}
+
+	page := webverify.Handle(webverify.Request{
+		Signature: sig,
+		Content:   &parityContent{name: "report.txt", data: body},
+		Expect:    id.DID,
+		Now:       signedAt.Add(time.Hour),
+		Zone: sign.TableZone("America/New_York", []zoneChange{
+			{FromUnixMs: 0, OffsetMinutes: -300},
+			{FromUnixMs: time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC).UnixMilli(), OffsetMinutes: -240},
+		}),
+	})
+	if page.Exit != 0 || page.Result == nil || page.Explanation.Time == nil {
+		t.Fatalf("ページの検証に失敗しました: %+v", page)
+	}
+	if page.Result.SignedAt != cliResult.SignedAt {
+		t.Fatalf("ページと CLI の signedAt が異なります: page=%s cli=%s", page.Result.SignedAt, cliResult.SignedAt)
+	}
+	wantUTC := "署名日時 (UTC): " + cliSignedAt.UTC().Format("2006-01-02 15:04:05 UTC")
+	if len(page.Explanation.Time.Details) != 1 || page.Explanation.Time.Details[0] != wantUTC {
+		t.Fatalf("ページの UTC 行と CLI の署名日時が異なります: got=%v want=%s", page.Explanation.Time.Details, wantUTC)
+	}
+	if !strings.Contains(page.Explanation.Time.Text, "2026年3月10日 11:00(UTC-04:00、America/New_York)") {
+		t.Fatalf("ページの現地時刻が異なります: %s", page.Explanation.Time.Text)
 	}
 }

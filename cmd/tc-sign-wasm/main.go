@@ -24,7 +24,7 @@ func tcSignVerify(_ js.Value, args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeObject || args[0].IsNull() || args[0].IsUndefined() {
 		return marshalResponse(webverify.Response{
 			Exit:        1,
-			Explanation: sign.Explain(sign.Result{}, errors.New("検証要求の引数が不正です"), time.UTC, "UTC"),
+			Explanation: sign.Explain(sign.Result{}, errors.New("検証要求の引数が不正です"), nil),
 			Error:       "検証要求の引数が不正です",
 		})
 	}
@@ -39,7 +39,6 @@ func tcSignVerify(_ js.Value, args []js.Value) any {
 		SignerName:       optionalString(reqVal.Get("signerName")),
 		Expect:           optionalString(reqVal.Get("expect")),
 		RequireTimestamp: optionalBool(reqVal.Get("requireTimestamp")),
-		LocationLabel:    optionalString(reqVal.Get("tzLabel")),
 	}
 
 	if nowVal := reqVal.Get("nowMs"); nowVal.Type() == js.TypeNumber {
@@ -49,22 +48,11 @@ func tcSignVerify(_ js.Value, args []js.Value) any {
 		}
 	}
 
-	// tzOffsetMinutes は UTC からの東向きオフセット(分)。日本時間(UTC+09:00)は +540。
-	offsetMinutes := 0
-	if offVal := reqVal.Get("tzOffsetMinutes"); offVal.Type() == js.TypeNumber {
-		v := offVal.Float()
-		if !math.IsNaN(v) && !math.IsInf(v, 0) {
-			offsetMinutes = int(math.Round(v))
+	if offsetAt := reqVal.Get("offsetAt"); offsetAt.Type() == js.TypeFunction {
+		req.Zone = jsDisplayZone{
+			name:     optionalString(reqVal.Get("tzName")),
+			offsetAt: offsetAt,
 		}
-	}
-	if offsetMinutes == 0 && (req.LocationLabel == "" || req.LocationLabel == "UTC") {
-		req.Location = time.UTC
-	} else {
-		locName := req.LocationLabel
-		if locName == "" {
-			locName = "Local"
-		}
-		req.Location = time.FixedZone(locName, offsetMinutes*60)
 	}
 
 	if contentVal := reqVal.Get("content"); contentVal.Type() == js.TypeObject && !contentVal.IsNull() && !contentVal.IsUndefined() {
@@ -93,7 +81,7 @@ func marshalResponse(resp webverify.Response) string {
 	if err != nil {
 		fallback, _ := json.Marshal(webverify.Response{
 			Exit:        1,
-			Explanation: sign.Explain(sign.Result{}, err, time.UTC, "UTC"),
+			Explanation: sign.Explain(sign.Result{}, err, nil),
 			Error:       err.Error(),
 		})
 		return string(fallback)
@@ -140,6 +128,25 @@ func optionalBool(v js.Value) bool {
 		return false
 	}
 	return v.Bool()
+}
+
+type jsDisplayZone struct {
+	name     string
+	offsetAt js.Value
+}
+
+func (z jsDisplayZone) Name() string { return z.name }
+
+func (z jsDisplayZone) OffsetAt(t time.Time) int {
+	value := z.offsetAt.Invoke(float64(t.UnixMilli()))
+	if value.Type() != js.TypeNumber {
+		return 0
+	}
+	minutes := value.Float()
+	if math.IsNaN(minutes) || math.IsInf(minutes, 0) {
+		return 0
+	}
+	return int(math.Round(minutes)) * 60
 }
 
 type jsContent struct {

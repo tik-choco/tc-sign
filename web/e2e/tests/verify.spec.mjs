@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { installNetworkGuard, loadFixtures, waitForReady } from './helpers.mjs';
 
 test.describe('検証フローとオフライン動作', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+
   test('確認済み・署名者が未確認・無効・照合欄の空白・確認を始められない', async ({
     page,
     context,
@@ -35,7 +37,7 @@ test.describe('検証フローとオフライン動作', () => {
       '✔ 確認済み: 署名は正しく、署名者はあなたが入力した DID の持ち主です'
     );
     await expect(page.locator('#detail-signer')).toContainText('署名者本人の鍵です');
-    await expect(page.locator('#detail-time')).toContainText('UTC');
+    await expect(page.locator('#detail-time')).toContainText('(UTC+09:00、Asia/Tokyo)');
 
     // 3. 照合欄が不一致 → 無効
     await page.fill('#expect-did', meta.otherDid);
@@ -130,6 +132,42 @@ test.describe('検証フローとオフライン動作', () => {
     await expect(page.locator('#result-headline')).toContainText('✔ 確認済み');
 
     await context.setOffline(false);
+    expect(externalRequests).toEqual([]);
+  });
+});
+
+test.describe('日時ごとの夏時間表示', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('委任期間と署名日時をそれぞれの時点の時差で表示する', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const { externalRequests } = await installNetworkGuard(context, baseURL);
+    const { meta, pathOf } = loadFixtures();
+
+    await page.goto('/');
+    await waitForReady(page);
+
+    await page.setInputFiles('#file-input', [
+      pathOf('delegated-dst.txt'),
+      pathOf('delegated-dst.txt.tcsig'),
+    ]);
+    await page.fill('#expect-did', meta.rootDid);
+    await page.click('#verify-btn');
+
+    await expect(page.locator('#result-section')).toHaveAttribute('data-status', 'verified');
+    await expect(page.locator('#detail-signer')).toContainText(
+      '2026年3月1日 7:00(UTC-05:00、America/New_York) から 2026年3月31日 8:00(UTC-04:00、America/New_York)'
+    );
+    await expect(page.locator('#detail-time')).toContainText(
+      '2026年3月10日 11:00(UTC-04:00、America/New_York)'
+    );
+    await expect(page.locator('#detail-time')).toContainText(
+      '署名日時 (UTC): 2026-03-10 15:00:00 UTC'
+    );
+
     expect(externalRequests).toEqual([]);
   });
 });

@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 )
 
 func TestExplainTable(t *testing.T) {
-	jst := time.FixedZone("JST", 9*60*60)
+	tokyo := LocationZone(time.FixedZone("Asia/Tokyo", 9*60*60))
 	const (
 		rootDID  = "did:key:z6MkRootTest000000000000000000000000000000000001"
 		leafDID  = "did:key:z6MkLeafTest000000000000000000000000000000000002"
@@ -75,7 +76,7 @@ func TestExplainTable(t *testing.T) {
 		{
 			name:     "なし",
 			status:   timestamp.StatusNone,
-			wantText: "署名日時: 2026年11月30日 9:00(日本時間)。これは署名した人が自分で記録した日時で、第三者による証明はありません",
+			wantText: "署名日時: 2026年11月30日 9:00(UTC+09:00、Asia/Tokyo)。これは署名した人が自分で記録した日時で、第三者による証明はありません",
 		},
 		{
 			name:     "未確認",
@@ -85,7 +86,7 @@ func TestExplainTable(t *testing.T) {
 		{
 			name:     "確認済み",
 			status:   timestamp.StatusVerified,
-			wantText: "時刻証明: 確認済み。このファイルの署名が遅くとも 2026年11月30日 9:05(日本時間)には存在していたことを、時刻証明の発行元「" + tsaName + "」が証明しています",
+			wantText: "時刻証明: 確認済み。このファイルの署名が遅くとも 2026年11月30日 9:05(UTC+09:00、Asia/Tokyo)には存在していたことを、時刻証明の発行元「" + tsaName + "」が証明しています",
 		},
 	}
 
@@ -99,7 +100,7 @@ func TestExplainTable(t *testing.T) {
 		},
 		{
 			name:     "有効",
-			wantText: "署名した鍵: 署名者本人(DID " + rootDID + ")が、自分の代わりに署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: 2026年11月1日 9:00(日本時間) から 2026年12月31日 9:00(日本時間) まで。署名者としては本人として扱います",
+			wantText: "署名した鍵: 署名者本人(DID " + rootDID + ")が、自分の代わりに署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: 2026年11月1日 9:00(UTC+09:00、Asia/Tokyo) から 2026年12月31日 9:00(UTC+09:00、Asia/Tokyo) まで。署名者としては本人として扱います",
 		},
 		{
 			name:     "無効",
@@ -117,15 +118,15 @@ func TestExplainTable(t *testing.T) {
 		},
 		{
 			name:     "失効前と確認",
-			wantText: "失効: この鍵は 2026年11月30日 12:00(日本時間) に、本人(root)によって使用停止(失効)にされています。この署名は、時刻証明により失効より前に作られたと確認できたため有効です",
+			wantText: "失効: この鍵は 2026年11月30日 12:00(UTC+09:00、Asia/Tokyo) に、本人(root)によって使用停止(失効)にされています。この署名は、時刻証明により失効より前に作られたと確認できたため有効です",
 		},
 		{
 			name:     "失効後",
-			wantText: "✖ この鍵は 2026年11月30日 12:00(日本時間) に、本人(root)によって使用停止(失効)にされています。この署名が失効より前に作られたことを確認できません",
+			wantText: "✖ この鍵は 2026年11月30日 12:00(UTC+09:00、Asia/Tokyo) に、本人(root)によって使用停止(失効)にされています。この署名が失効より前に作られたことを確認できません",
 		},
 		{
 			name:     "別rootの申告",
-			wantText: "⚠ この鍵は、root " + otherDID + " から 2026年11月30日 12:00(日本時間) 以降の使用停止(失効)が申告されています",
+			wantText: "⚠ この鍵は、root " + otherDID + " から 2026年11月30日 12:00(UTC+09:00、Asia/Tokyo) 以降の使用停止(失効)が申告されています",
 		},
 	}
 
@@ -136,7 +137,7 @@ func TestExplainTable(t *testing.T) {
 	tested := 0
 	for _, ov := range overalls {
 		if ov.status == ExplainError {
-			exp := Explain(Result{}, errors.New("対象ファイルが指定されていません"), jst, "日本時間")
+			exp := Explain(Result{}, errors.New("対象ファイルが指定されていません"), tokyo)
 			if exp.Status != ov.status || exp.Mark != ov.mark || exp.Headline != ov.wantHeadline || exp.Detail != ov.wantDetail {
 				t.Fatalf("エラー時の文言が異なります: %+v", exp)
 			}
@@ -215,7 +216,7 @@ func TestExplainTable(t *testing.T) {
 
 					caseName := fmt.Sprintf("%s/時刻:%s/委任:%s/失効:%s", ov.name, ts.name, del.name, rev.name)
 					t.Run(caseName, func(t *testing.T) {
-						exp := Explain(res, nil, jst, "日本時間")
+						exp := Explain(res, nil, tokyo)
 						if exp.Status != ov.status || exp.Mark != ov.mark || exp.Headline != ov.wantHeadline || exp.Detail != ov.wantDetail {
 							t.Fatalf("総合結果が異なります:\ngot:  status=%q mark=%q headline=%q detail=%q\nwant: status=%q mark=%q headline=%q detail=%q",
 								exp.Status, exp.Mark, exp.Headline, exp.Detail, ov.status, ov.mark, ov.wantHeadline, ov.wantDetail)
@@ -263,7 +264,7 @@ func TestExplainTable(t *testing.T) {
 }
 
 func TestExplainNoticesReasonsAndEdgeCases(t *testing.T) {
-	jst := time.FixedZone("JST", 9*60*60)
+	tokyo := LocationZone(time.FixedZone("Asia/Tokyo", 9*60*60))
 	comment := "検収用"
 	reason := "鍵の漏えい"
 	res := Result{
@@ -290,7 +291,7 @@ func TestExplainNoticesReasonsAndEdgeCases(t *testing.T) {
 		Errors:  []string{"時刻証明の検証に失敗しました: 不正なトークン"},
 	}
 
-	exp := Explain(res, nil, jst, "日本時間")
+	exp := Explain(res, nil, tokyo)
 	if exp.Status != ExplainInvalid || exp.Mark != "✖" {
 		t.Fatalf("総合結果が異なります: %+v", exp)
 	}
@@ -320,8 +321,124 @@ func TestExplainNoticesReasonsAndEdgeCases(t *testing.T) {
 		SignedAt: "2026-11-30T00:00:00.000Z",
 		Signer:   verificationSigner{ID: "did:key:z6MkLeaf", Leaf: "did:key:z6MkLeaf"},
 		Time:     ResultTime{Timestamp: ResultTimestamp{Status: timestamp.StatusNone}},
-	}, nil, nil, "")
+	}, nil, nil)
 	if utcExp.Time == nil || !strings.Contains(utcExp.Time.Text, "2026年11月30日 0:00(UTC)") {
 		t.Fatalf("UTC フォールバックが異なります: %+v", utcExp.Time)
+	}
+}
+
+func TestExplainDaylightSavingTime(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := Result{
+		Valid:    true,
+		SignedAt: "2026-03-10T15:00:00Z",
+		Signer:   verificationSigner{ID: "root", Root: "root", Leaf: "leaf", Delegated: true},
+		Delegation: &verificationDelegation{
+			Valid: true,
+			Iat:   "2026-03-01T12:00:00Z",
+			Exp:   "2026-03-31T12:00:00Z",
+		},
+		Time: ResultTime{
+			Timestamp: ResultTimestamp{
+				Status:  timestamp.StatusVerified,
+				GenTime: "2026-03-10T15:01:00Z",
+				TSA:     "時刻証明の発行元",
+			},
+		},
+		Revocation: &ResultRevocation{
+			Issuer:           "root",
+			RevokedAt:        "2026-11-02T12:00:00Z",
+			BeforeRevocation: true,
+		},
+	}
+	exp := Explain(result, nil, LocationZone(loc))
+	if exp.SignerKey == nil || exp.Time == nil || len(exp.Revocation) != 1 {
+		t.Fatalf("委任・時刻・失効の詳細がそろっていません: %+v", exp)
+	}
+	for _, tc := range []struct {
+		name string
+		got  string
+		want string
+	}{
+		{
+			name: "委任の期間",
+			got:  exp.SignerKey.Text,
+			want: "2026年3月1日 7:00(UTC-05:00、America/New_York) から 2026年3月31日 8:00(UTC-04:00、America/New_York) まで",
+		},
+		{
+			name: "署名日時",
+			got:  strings.Join(exp.Time.Details, "\n"),
+			want: "署名日時(自己申告): 2026年3月10日 11:00(UTC-04:00、America/New_York) / UTC: 2026-03-10 15:00:00 UTC",
+		},
+		{
+			name: "時刻証明",
+			got:  exp.Time.Text,
+			want: "2026年3月10日 11:01(UTC-04:00、America/New_York)",
+		},
+		{
+			name: "失効日時",
+			got:  exp.Revocation[0].Text,
+			want: "2026年11月2日 7:00(UTC-05:00、America/New_York)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !strings.Contains(tc.got, tc.want) {
+				t.Errorf("日時の表示に %q が含まれていません: %q", tc.want, tc.got)
+			}
+		})
+	}
+}
+
+func TestTableZone(t *testing.T) {
+	start := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	zone := TableZone("America/New_York", []zoneChange{
+		{FromUnixMs: 0, OffsetMinutes: -300},
+		{FromUnixMs: start.UnixMilli(), OffsetMinutes: -240},
+		{FromUnixMs: end.UnixMilli(), OffsetMinutes: -300},
+	})
+	if zone.Name() != "America/New_York" {
+		t.Errorf("時間帯の名前が異なります: %q", zone.Name())
+	}
+	for _, tc := range []struct {
+		at   time.Time
+		want int
+	}{
+		{time.UnixMilli(-1), -5 * 3600},
+		{start.Add(-time.Millisecond), -5 * 3600},
+		{start, -4 * 3600},
+		{end.Add(-time.Millisecond), -4 * 3600},
+		{end, -5 * 3600},
+		{end.Add(time.Millisecond), -5 * 3600},
+	} {
+		if got := zone.OffsetAt(tc.at); got != tc.want {
+			t.Errorf("%s の時差が異なります: %d 秒。期待値は %d 秒です", tc.at.UTC(), got, tc.want)
+		}
+	}
+	if got := TableZone("", nil).OffsetAt(start); got != 0 {
+		t.Errorf("空の表の時差が異なります: %d 秒。期待値は 0 秒です", got)
+	}
+}
+
+func TestExplainZoneLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		minutes int
+		want    string
+	}{
+		{"", 345, "2026年11月30日 5:45(UTC+05:45)"},
+		{"", 0, "2026年11月30日 0:00(UTC)"},
+		{"UTC", 0, "2026年11月30日 0:00(UTC)"},
+		{"Etc/UTC", 0, "2026年11月30日 0:00(UTC)"},
+		{"Europe/London", 0, "2026年11月30日 0:00(UTC+00:00、Europe/London)"},
+	} {
+		zone := TableZone(tc.name, []zoneChange{{OffsetMinutes: tc.minutes}})
+		got, utc := formatExplainTime("2026-11-30T00:00:00Z", zone)
+		if got != tc.want || utc != "2026-11-30 00:00:00 UTC" {
+			t.Errorf("日時の表示が異なります: %q / %q。現地日時の期待値は %q です", got, utc, tc.want)
+		}
 	}
 }

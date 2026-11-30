@@ -42,7 +42,7 @@ type Explanation struct {
 const signerUnconfirmedDetail = "ファイルは、署名が付けられたときから変更されていません。署名した人を確かめるには、相手から(メールや契約書など、このファイルとは別の方法で)知らされた DID を、下の『相手から知らされた DID』の欄に貼り付けてください。"
 
 // Explain は検証結果から検証ページの総合結果と表示文言を組み立てます。
-func Explain(result Result, err error, loc *time.Location, label string) Explanation {
+func Explain(result Result, err error, zone DisplayZone) Explanation {
 	if err != nil {
 		return Explanation{
 			Status:   ExplainError,
@@ -50,6 +50,9 @@ func Explain(result Result, err error, loc *time.Location, label string) Explana
 			Headline: "? 確認を始められませんでした",
 			Detail:   err.Error(),
 		}
+	}
+	if zone == nil {
+		zone = LocationZone(time.UTC)
 	}
 
 	exp := Explanation{
@@ -78,12 +81,12 @@ func Explain(result Result, err error, loc *time.Location, label string) Explana
 	}
 
 	if result.Signer.ID != "" || result.Signer.Leaf != "" {
-		exp.SignerKey = explainSignerKey(result, loc, label)
+		exp.SignerKey = explainSignerKey(result, zone)
 	}
 	if result.SignedAt != "" || result.Time.Timestamp.Status == timestamp.StatusVerified {
-		exp.Time = explainTime(result, loc, label)
+		exp.Time = explainTime(result, zone)
 	}
-	exp.Revocation = explainRevocations(result, loc, label)
+	exp.Revocation = explainRevocations(result, zone)
 
 	if result.File.Name != "" && !result.File.NameMatches {
 		exp.Notices = append(exp.Notices, fmt.Sprintf("署名時のファイル名「%s」と異なります", result.File.Name))
@@ -98,14 +101,14 @@ func Explain(result Result, err error, loc *time.Location, label string) Explana
 	return exp
 }
 
-func explainSignerKey(result Result, loc *time.Location, label string) *ExplainItem {
+func explainSignerKey(result Result, zone DisplayZone) *ExplainItem {
 	leaf := result.Signer.Leaf
 	if leaf == "" {
 		leaf = result.Signer.ID
 	}
 	if result.Signer.Delegated && result.Delegation != nil && result.Delegation.Valid {
-		localIat, utcIat := formatExplainTime(result.Delegation.Iat, loc, label)
-		localExp, utcExp := formatExplainTime(result.Delegation.Exp, loc, label)
+		localIat, utcIat := formatExplainTime(result.Delegation.Iat, zone)
+		localExp, utcExp := formatExplainTime(result.Delegation.Exp, zone)
 		details := []string{
 			fmt.Sprintf("署名した鍵 (leaf): %s", leaf),
 			fmt.Sprintf("認めた期間 (UTC): %s 〜 %s", utcIat, utcExp),
@@ -146,11 +149,11 @@ func explainSignerKey(result Result, loc *time.Location, label string) *ExplainI
 	}
 }
 
-func explainTime(result Result, loc *time.Location, label string) *ExplainItem {
-	localSigned, utcSigned := formatExplainTime(result.SignedAt, loc, label)
+func explainTime(result Result, zone DisplayZone) *ExplainItem {
+	localSigned, utcSigned := formatExplainTime(result.SignedAt, zone)
 	switch result.Time.Timestamp.Status {
 	case timestamp.StatusVerified:
-		localGen, utcGen := formatExplainTime(result.Time.Timestamp.GenTime, loc, label)
+		localGen, utcGen := formatExplainTime(result.Time.Timestamp.GenTime, zone)
 		details := []string{
 			fmt.Sprintf("時刻証明 (UTC): %s", utcGen),
 		}
@@ -189,10 +192,10 @@ func explainTime(result Result, loc *time.Location, label string) *ExplainItem {
 	}
 }
 
-func explainRevocations(result Result, loc *time.Location, label string) []ExplainItem {
+func explainRevocations(result Result, zone DisplayZone) []ExplainItem {
 	var items []ExplainItem
 	if rev := result.Revocation; rev != nil {
-		localRev, utcRev := formatExplainTime(rev.RevokedAt, loc, label)
+		localRev, utcRev := formatExplainTime(rev.RevokedAt, zone)
 		details := []string{
 			fmt.Sprintf("失効日時 (UTC): %s", utcRev),
 			fmt.Sprintf("発行元 (root): %s", rev.Issuer),
@@ -215,7 +218,7 @@ func explainRevocations(result Result, loc *time.Location, label string) []Expla
 		}
 	}
 	for _, notice := range result.RevocationNotices {
-		localRev, utcRev := formatExplainTime(notice.RevokedAt, loc, label)
+		localRev, utcRev := formatExplainTime(notice.RevokedAt, zone)
 		details := []string{
 			fmt.Sprintf("失効日時 (UTC): %s", utcRev),
 		}
@@ -231,37 +234,33 @@ func explainRevocations(result Result, loc *time.Location, label string) []Expla
 	return items
 }
 
-func formatExplainTime(raw string, loc *time.Location, label string) (localStr, utcStr string) {
+func formatExplainTime(raw string, zone DisplayZone) (localStr, utcStr string) {
 	parsed, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
 		return raw, raw
 	}
-	if loc == nil {
-		loc = time.UTC
-	}
-	lt := parsed.In(loc)
-	if label == "" {
-		label = defaultLocationLabel(lt, loc)
-	}
+	offset := zone.OffsetAt(parsed)
+	lt := parsed.In(time.FixedZone("", offset))
+	label := displayZoneLabel(zone.Name(), offset)
 	localStr = fmt.Sprintf("%d年%d月%d日 %d:%02d(%s)", lt.Year(), lt.Month(), lt.Day(), lt.Hour(), lt.Minute(), label)
 	utcStr = parsed.UTC().Format("2006-01-02 15:04:05 UTC")
 	return localStr, utcStr
 }
 
-func defaultLocationLabel(lt time.Time, loc *time.Location) string {
-	if loc == time.UTC || loc.String() == "UTC" {
+func displayZoneLabel(name string, offset int) string {
+	if offset == 0 && (name == "" || name == "UTC" || name == "Etc/UTC") {
 		return "UTC"
 	}
-	_, offset := lt.Zone()
-	if offset == 0 {
-		return "UTC"
-	}
-	sign := "+"
+	direction := "+"
 	if offset < 0 {
-		sign = "-"
+		direction = "-"
 		offset = -offset
 	}
 	hours := offset / 3600
 	mins := (offset % 3600) / 60
-	return fmt.Sprintf("UTC%s%02d:%02d", sign, hours, mins)
+	label := fmt.Sprintf("UTC%s%02d:%02d", direction, hours, mins)
+	if name != "" {
+		label += "、" + name
+	}
+	return label
 }

@@ -33,8 +33,7 @@ type Request struct {
 	Expect           string
 	RequireTimestamp bool
 	Now              time.Time
-	Location         *time.Location
-	LocationLabel    string
+	Zone             sign.DisplayZone
 	Progress         func(int64)
 }
 
@@ -49,10 +48,10 @@ type Response struct {
 // Handle は検証要求を sign.Verify と sign.Explain で処理し、応答を返します。
 func Handle(req Request) Response {
 	if req.Signature == nil {
-		return errorResponse(errors.New("署名ファイルが指定されていません"), req.Location, req.LocationLabel)
+		return errorResponse(errors.New("署名ファイルが指定されていません"))
 	}
 	if len(req.Timestamp) > timestamp.MaxTokenSize {
-		return errorResponse(errors.New("時刻証明ファイルは 64 KiB 以下にしてください"), req.Location, req.LocationLabel)
+		return errorResponse(errors.New("時刻証明ファイルは 64 KiB 以下にしてください"))
 	}
 
 	var tsaRoots *x509.CertPool
@@ -60,7 +59,7 @@ func Handle(req Request) Response {
 		var err error
 		tsaRoots, err = timestamp.ParseRoots(req.Roots)
 		if err != nil {
-			return errorResponse(err, req.Location, req.LocationLabel)
+			return errorResponse(err)
 		}
 	}
 
@@ -69,7 +68,7 @@ func Handle(req Request) Response {
 	if req.Content != nil {
 		size := req.Content.Size()
 		if size < 0 {
-			return errorResponse(errors.New("対象ファイルのサイズが不正です"), req.Location, req.LocationLabel)
+			return errorResponse(errors.New("対象ファイルのサイズが不正です"))
 		}
 		contentName = req.Content.Name()
 		open = func(string) (io.ReadCloser, string, error) {
@@ -99,7 +98,7 @@ func Handle(req Request) Response {
 		Progress:    req.Progress,
 	})
 	if err != nil {
-		return errorResponse(err, req.Location, req.LocationLabel)
+		return errorResponse(err)
 	}
 
 	exitCode := 2
@@ -109,14 +108,14 @@ func Handle(req Request) Response {
 	return Response{
 		Exit:        exitCode,
 		Result:      &result,
-		Explanation: sign.Explain(result, nil, req.Location, req.LocationLabel),
+		Explanation: sign.Explain(result, nil, req.Zone),
 	}
 }
 
-func errorResponse(err error, loc *time.Location, label string) Response {
+func errorResponse(err error) Response {
 	return Response{
 		Exit:        1,
-		Explanation: sign.Explain(sign.Result{}, err, loc, label),
+		Explanation: sign.Explain(sign.Result{}, err, nil),
 		Error:       err.Error(),
 	}
 }

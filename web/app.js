@@ -73,22 +73,12 @@
     return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
   }
 
-  function detectTimezone() {
-    const tzOffsetMinutes = -new Date().getTimezoneOffset();
-    let tzLabel = '';
+  function detectTimezoneName() {
     try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (tz === 'Asia/Tokyo') {
-        tzLabel = '日本時間';
-      } else if (tz === 'UTC' || tz === 'Etc/UTC') {
-        tzLabel = 'UTC';
-      } else if (tz) {
-        tzLabel = tz;
-      }
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
     } catch (_) {
-      // Go 側で既定の表記を使う
+      return '';
     }
-    return { tzOffsetMinutes, tzLabel };
   }
 
   async function classifyFile(file, forcedRole) {
@@ -518,8 +508,6 @@
     const contentFile = resolved.file;
     setVerifyingState(true, contentFile ? contentFile.size : 0);
 
-    const { tzOffsetMinutes, tzLabel } = detectTimezone();
-
     worker.postMessage({
       type: 'verify',
       id,
@@ -533,8 +521,7 @@
       expect: els.expectDid.value,
       requireTimestamp: els.requireTimestampInput.checked,
       nowMs: Date.now(),
-      tzOffsetMinutes,
-      tzLabel,
+      tzName: detectTimezoneName(),
     });
   }
 

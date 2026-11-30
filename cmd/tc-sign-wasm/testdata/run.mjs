@@ -82,8 +82,15 @@ for (const tc of cases) {
       expect: tc.expect ?? '',
       requireTimestamp: Boolean(tc.requireTimestamp),
       nowMs: tc.nowMs,
-      tzOffsetMinutes: tc.tzOffsetMinutes,
-      tzLabel: tc.tzLabel ?? '',
+      tzName: tc.tzName,
+      offsetAt(ms) {
+        let minutes = tc.tzChanges[0].OffsetMinutes;
+        for (const change of tc.tzChanges) {
+          if (change.FromUnixMs > ms) break;
+          minutes = change.OffsetMinutes;
+        }
+        return minutes;
+      },
       onProgress(read) {
         lastProgress = read;
       },
