@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,6 +20,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
+	"github.com/tik-choco/tc-sign/internal/timestamp"
 )
 
 const version = "0.1.0"
@@ -23,9 +28,10 @@ const version = "0.1.0"
 const usage = `tc-sign - ファイル電子署名 CLI
 
 使い方:
-  tc-sign [-o 出力] [--comment 文] [--password-file ファイル] 入力
-  tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--password-file ファイル] 入力
-  tc-sign verify [--sig 署名ファイル] [--expect DID] [--json] 入力
+  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
+  tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
+  tc-sign verify [--sig 署名ファイル] [--expect DID] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--json] 入力
+  tc-sign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   tc-sign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   tc-sign key show [--json]
   tc-sign key did
@@ -41,6 +47,7 @@ const usage = `tc-sign - ファイル電子署名 CLI
 オプションは入力パスより前に指定します。- で始まる入力名には -- を付けます。
 鍵ストアは --keystore ディレクトリ または環境変数 TC_SIGN_HOME で指定できます。
 鍵の保存方式は既定で auto です（--password-file 指定時は password、それ以外はキーチェーンを優先）。
+時刻証明の TSA URL は --tsa または環境変数 TC_SIGN_TSA、信頼するルート証明書は --tsa-roots または環境変数 TC_SIGN_TSA_ROOTS で指定できます。
 既存の出力先は上書きしません。
 `
 
@@ -80,6 +87,8 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		return err
 	case "key":
 		return runKey(args[1:], stdin, stdout, stderr)
+	case "timestamp":
+		return runTimestamp(args[1:], stdout, stderr)
 	case "sign", "verify":
 		return runFile(args[0], args[1:], stdin, stdout, stderr)
 	default:
@@ -120,24 +129,33 @@ func parseFlags(fs *flag.FlagSet, args []string, count int) error {
 func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var output, comment, passwordFile, store, sigPath, expect string
-	var noDelegation, asJSON bool
+	var tsaURL, tsaRoots, timestampFile string
+	var noDelegation, asJSON, withTimestamp, requireTimestamp bool
 	if command != "verify" {
 		fs.StringVar(&output, "o", "", "出力先")
 		fs.StringVar(&comment, "comment", "", "署名に含めるコメント")
 		fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 		fs.StringVar(&store, "keystore", "", "鍵ストア")
-	}
-	switch command {
-	case "sign":
 		fs.BoolVar(&noDelegation, "no-delegation", false, "委任を添付しない")
-	case "verify":
+		fs.BoolVar(&withTimestamp, "timestamp", false, "時刻証明を取得する")
+		fs.StringVar(&tsaURL, "tsa", "", "タイムスタンプ局の URL")
+	}
+	if command != "sign" {
 		fs.StringVar(&sigPath, "sig", "", "署名ファイル")
 		fs.StringVar(&expect, "expect", "", "期待する署名者の DID")
 		fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
+		fs.StringVar(&timestampFile, "timestamp-file", "", "時刻証明ファイル")
+		fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
 	}
+	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
 	if err := parseFlags(fs, args, 1); err != nil {
 		return err
 	}
+	setFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) {
+		setFlags[f.Name] = true
+	})
+
 	input := fs.Arg(0)
 	autoVerify := false
 	if command == "" {
@@ -146,23 +164,37 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		if err != nil {
 			return err
 		}
+		if autoVerify {
+			for _, name := range []string{"o", "comment", "password-file", "keystore", "no-delegation", "timestamp", "tsa"} {
+				if setFlags[name] {
+					if name == "o" {
+						return errors.New("検証では -o オプションは指定できません")
+					}
+					return fmt.Errorf("検証では --%s オプションは指定できません", name)
+				}
+			}
+		} else {
+			for _, name := range []string{"sig", "expect", "json", "timestamp-file", "require-timestamp"} {
+				if setFlags[name] {
+					return fmt.Errorf("署名では --%s オプションは指定できません", name)
+				}
+			}
+		}
 	}
 	if command == "verify" || autoVerify {
 		fmt.Fprintln(stderr, "検証:", input)
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
-		return runVerification(input, sigPath, expect, inputIsSignature, asJSON, stdout)
+		return runVerification(input, sigPath, expect, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], requireTimestamp, inputIsSignature, asJSON, stdout)
 	}
 	var includedComment *string
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "comment" {
-			includedComment = &comment
-		}
-	})
+	if setFlags["comment"] {
+		includedComment = &comment
+	}
 	fmt.Fprintln(stderr, "署名:", input)
-	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, stdin, stdout, stderr)
+	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, withTimestamp, tsaURL, tsaRoots, setFlags["tsa-roots"], stdin, stdout, stderr)
 }
 
-func runVerification(input, sigPath, expect string, inputIsSignature, asJSON bool, stdout io.Writer) error {
+func runVerification(input, sigPath, expect, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, requireTimestamp, inputIsSignature, asJSON bool, stdout io.Writer) error {
 	target := input
 	if inputIsSignature {
 		target = ""
@@ -176,7 +208,26 @@ func runVerification(input, sigPath, expect string, inputIsSignature, asJSON boo
 	} else if sigPath == "" {
 		sigPath = input + ".tcsig"
 	}
-	result, err := sign.VerifyFile(target, sigPath, expect)
+	roots, err := loadTSARoots(tsaRoots, tsaRootsSet)
+	if err != nil {
+		return err
+	}
+	var tsData []byte
+	if timestampFileSet {
+		tsData, err = readTimestampFile(timestampFile, true)
+	} else {
+		tsData, err = readTimestampFile(sigPath+".tst", false)
+	}
+	if err != nil {
+		return err
+	}
+	result, err := sign.VerifyFile(target, sigPath, sign.VerifyOptions{
+		Expect:           expect,
+		Now:              time.Now(),
+		Timestamp:        tsData,
+		TSARoots:         roots,
+		RequireTimestamp: requireTimestamp,
+	})
 	if err != nil {
 		return err
 	}
@@ -194,7 +245,21 @@ func runVerification(input, sigPath, expect string, inputIsSignature, asJSON boo
 	return nil
 }
 
-func runSigning(input, output, store, passwordFile string, comment *string, noDelegation bool, stdin io.Reader, stdout, stderr io.Writer) error {
+func runSigning(input, output, store, passwordFile string, comment *string, noDelegation, withTimestamp bool, tsaURL, tsaRoots string, tsaRootsSet bool, stdin io.Reader, stdout, stderr io.Writer) error {
+	var resolvedURL string
+	var roots *x509.CertPool
+	if withTimestamp {
+		var err error
+		resolvedURL, err = resolveTSAURL(tsaURL)
+		if err != nil {
+			return err
+		}
+		roots, err = loadTSARoots(tsaRoots, tsaRootsSet)
+		if err != nil {
+			return err
+		}
+	}
+
 	dir, err := keystore.Path(store)
 	if err != nil {
 		return err
@@ -220,11 +285,178 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 	if output == "" {
 		output = input + ".tcsig"
 	}
+	if !withTimestamp {
+		if err := fileio.WriteExclusive(output, data, 0600); err != nil {
+			return fmt.Errorf("署名ファイルの書き出し: %w", err)
+		}
+		_, err = fmt.Fprintln(stdout, "完了:", output)
+		return err
+	}
+
+	tstOutput := output + ".tst"
+	if err := ensureNotExists(output); err != nil {
+		return err
+	}
+	if err := ensureNotExists(tstOutput); err != nil {
+		return err
+	}
+	digest, err := sign.TimestampDigest(data)
+	if err != nil {
+		return err
+	}
+	token, err := timestamp.Request(context.Background(), nil, resolvedURL, digest)
+	if err != nil {
+		return fmt.Errorf("時刻証明の取得に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で tc-sign timestamp を使ってください(証明される時刻は遅くなります)", err)
+	}
+	if _, err := timestamp.Verify(token, digest, roots, time.Now()); err != nil {
+		return fmt.Errorf("取得した時刻証明の検証に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で tc-sign timestamp を使ってください(証明される時刻は遅くなります)", err)
+	}
 	if err := fileio.WriteExclusive(output, data, 0600); err != nil {
 		return fmt.Errorf("署名ファイルの書き出し: %w", err)
 	}
+	if err := fileio.WriteExclusive(tstOutput, token, 0600); err != nil {
+		_ = os.Remove(output)
+		return fmt.Errorf("時刻証明ファイルの書き出し: %w", err)
+	}
+	if _, err := fmt.Fprintln(stdout, "完了:", output); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, "完了:", tstOutput)
+	return err
+}
+
+func runTimestamp(args []string, stdout, stderr io.Writer) error {
+	fs := flags(stderr)
+	var tsaURL, tsaRoots, output string
+	var digestOnly bool
+	fs.StringVar(&tsaURL, "tsa", "", "タイムスタンプ局の URL")
+	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
+	fs.StringVar(&output, "o", "", "出力先")
+	fs.BoolVar(&digestOnly, "digest", false, "対象ハッシュを 16 進で表示する")
+	if err := parseFlags(fs, args, 1); err != nil {
+		return err
+	}
+	setFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) {
+		setFlags[f.Name] = true
+	})
+
+	sigPath := fs.Arg(0)
+	sigData, err := sign.ReadSignature(sigPath)
+	if err != nil {
+		return err
+	}
+	digest, err := sign.TimestampDigest(sigData)
+	if err != nil {
+		return err
+	}
+	if digestOnly {
+		_, err := fmt.Fprintln(stdout, hex.EncodeToString(digest[:]))
+		return err
+	}
+	resolvedURL, err := resolveTSAURL(tsaURL)
+	if err != nil {
+		return err
+	}
+	roots, err := loadTSARoots(tsaRoots, setFlags["tsa-roots"])
+	if err != nil {
+		return err
+	}
+	if output == "" {
+		output = sigPath + ".tst"
+	}
+	if err := ensureNotExists(output); err != nil {
+		return err
+	}
+	token, err := timestamp.Request(context.Background(), nil, resolvedURL, digest)
+	if err != nil {
+		return fmt.Errorf("時刻証明の取得に失敗しました: %w", err)
+	}
+	if _, err := timestamp.Verify(token, digest, roots, time.Now()); err != nil {
+		return fmt.Errorf("取得した時刻証明の検証に失敗しました: %w", err)
+	}
+	if err := fileio.WriteExclusive(output, token, 0600); err != nil {
+		return fmt.Errorf("時刻証明ファイルの書き出し: %w", err)
+	}
 	_, err = fmt.Fprintln(stdout, "完了:", output)
 	return err
+}
+
+func resolveTSAURL(flagVal string) (string, error) {
+	if flagVal != "" {
+		return flagVal, nil
+	}
+	if env := os.Getenv("TC_SIGN_TSA"); env != "" {
+		return env, nil
+	}
+	return "", errors.New("TSA の URL が指定されていません。--tsa または環境変数 TC_SIGN_TSA を指定してください")
+}
+
+func loadTSARoots(flagVal string, flagSet bool) (*x509.CertPool, error) {
+	var raw string
+	if flagSet {
+		raw = flagVal
+		if strings.TrimSpace(raw) == "" {
+			return nil, errors.New("--tsa-roots にルート証明書ファイルを指定してください")
+		}
+	} else {
+		raw = os.Getenv("TC_SIGN_TSA_ROOTS")
+		if raw == "" {
+			return nil, nil
+		}
+	}
+	paths := filepath.SplitList(raw)
+	if len(paths) == 0 {
+		return nil, errors.New("ルート証明書ファイルが指定されていません")
+	}
+	return timestamp.LoadRoots(paths)
+}
+
+func readTimestampFile(path string, required bool) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if !required && errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("時刻証明ファイルを確認できません: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		if !required {
+			return nil, nil
+		}
+		return nil, errors.New("時刻証明ファイルは通常ファイルを指定してください")
+	}
+	if info.Size() > timestamp.MaxTokenSize {
+		return nil, errors.New("時刻証明ファイルは 64 KiB 以下にしてください")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("時刻証明ファイルを開けません: %w", err)
+	}
+	defer f.Close()
+	actual, err := f.Stat()
+	if err != nil || !actual.Mode().IsRegular() || !os.SameFile(info, actual) {
+		return nil, errors.New("判定した通常ファイルと読み込み対象が一致しません")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, timestamp.MaxTokenSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("時刻証明ファイルを読み込めません: %w", err)
+	}
+	if len(data) > timestamp.MaxTokenSize {
+		return nil, errors.New("時刻証明ファイルは 64 KiB 以下にしてください")
+	}
+	return data, nil
+}
+
+func ensureNotExists(path string) error {
+	_, err := os.Lstat(path)
+	if err == nil {
+		return fmt.Errorf("出力先が既に存在します: %s", path)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("出力先を確認できません: %w", err)
+	}
+	return nil
 }
 
 func activeDelegation(dir, did string, now time.Time, stderr io.Writer) (map[string]any, error) {

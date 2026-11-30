@@ -53,7 +53,7 @@ func TestFileRoundTrip(t *testing.T) {
 			}
 			sig := path + ".tcsig"
 			documentWrite(t, sig, data)
-			result, err := VerifyFile(path, sig, id.DID)
+			result, err := VerifyFile(path, sig, VerifyOptions{Expect: id.DID, Now: now})
 			if err != nil || !result.Valid {
 				t.Fatalf("検証失敗: %+v %v", result, err)
 			}
@@ -64,13 +64,13 @@ func TestFileRoundTrip(t *testing.T) {
 				t.Fatal("書式が一致しません")
 			}
 			other := documentIdentity(t, 9)
-			result, err = VerifyFile(path, sig, other.DID)
+			result, err = VerifyFile(path, sig, VerifyOptions{Expect: other.DID, Now: now})
 			if err != nil || result.Valid {
 				t.Fatalf("別 DID が通りました: %+v %v", result, err)
 			}
 			renamed := filepath.Join(dir, "renamed")
 			documentWrite(t, renamed, tc.data)
-			result, err = VerifyFile(renamed, sig, "")
+			result, err = VerifyFile(renamed, sig, VerifyOptions{Now: now})
 			if err != nil || !result.Valid || result.File.NameMatches {
 				t.Fatalf("名前違いの扱いが不正: %+v %v", result, err)
 			}
@@ -96,7 +96,7 @@ func TestFileDelegation(t *testing.T) {
 	}
 	documentWrite(t, sig, data)
 	for _, expect := range []string{"", root.DID, leaf.DID} {
-		result, err := VerifyFile(path, sig, expect)
+		result, err := VerifyFile(path, sig, VerifyOptions{Expect: expect, Now: now.Add(48 * time.Hour)})
 		if err != nil || !result.Valid || !result.Signer.Delegated || result.Signer.ID != root.DID {
 			t.Fatalf("委任の検証失敗: %+v %v", result, err)
 		}
@@ -115,7 +115,7 @@ func TestFileDelegation(t *testing.T) {
 		t.Fatal(err)
 	}
 	documentWrite(t, sig, data)
-	result, err := VerifyFile(path, sig, leaf.DID)
+	result, err := VerifyFile(path, sig, VerifyOptions{Expect: leaf.DID, Now: now.Add(48 * time.Hour)})
 	if err != nil || !result.Valid || result.Signer.Delegated || result.Delegation.Valid {
 		t.Fatalf("無効委任の扱いが不正: %+v %v", result, err)
 	}
@@ -126,7 +126,7 @@ func TestFileDelegation(t *testing.T) {
 	if !strings.Contains(output.String(), "委任は無効") {
 		t.Fatal(output.String())
 	}
-	result, err = VerifyFile(path, sig, root.DID)
+	result, err = VerifyFile(path, sig, VerifyOptions{Expect: root.DID, Now: now.Add(48 * time.Hour)})
 	if err != nil || result.Valid {
 		t.Fatalf("無効委任の root が通りました: %+v %v", result, err)
 	}

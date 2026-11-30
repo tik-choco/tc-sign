@@ -76,7 +76,7 @@ func TestFileTampering(t *testing.T) {
 			}
 			sig := filepath.Join(dir, "changed.tcsig")
 			documentWrite(t, sig, data)
-			result, err := sign.VerifyFile(path, sig, "")
+			result, err := sign.VerifyFile(path, sig, sign.VerifyOptions{Now: now})
 			if err != nil || result.Valid || len(result.Errors) == 0 {
 				t.Fatalf("改ざんが通りました: %+v %v", result, err)
 			}
@@ -85,7 +85,7 @@ func TestFileTampering(t *testing.T) {
 	}
 	documentWrite(t, path+".tcsig", original)
 	documentWrite(t, path, []byte("Original"))
-	result, err := sign.VerifyFile(path, path+".tcsig", "")
+	result, err := sign.VerifyFile(path, path+".tcsig", sign.VerifyOptions{Now: now})
 	if err != nil || result.Valid {
 		t.Fatalf("1 byte の改ざんが通りました: %+v %v", result, err)
 	}
@@ -116,7 +116,7 @@ func TestSignatureDetection(t *testing.T) {
 	if err != nil || !detected {
 		t.Fatalf("壊れた署名を再署名してしまいます: %v", err)
 	}
-	result, err := sign.VerifyFile(path, broken, "")
+	result, err := sign.VerifyFile(path, broken, sign.VerifyOptions{})
 	if err != nil || result.Valid {
 		t.Fatalf("壊れた署名が通りました: %+v %v", result, err)
 	}

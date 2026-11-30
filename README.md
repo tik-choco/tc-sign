@@ -68,7 +68,7 @@ tc-sign --help
 
 通常ファイルは署名します。末尾が `.tcsig` のファイルは大文字小文字を区別せず検証し、壊れた署名も検証エラーにします。拡張子を変えた署名は、1 MiB以内のJSONにある `type` で検出し、自動検証では署名時のファイル名を使って同じディレクトリを探します。別の場所にある対象は `tc-sign verify --sig 署名ファイル 対象ファイル` で指定します。実行する操作は標準エラーに表示します。
 
-オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
+オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`timestamp`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
 
 鍵ストアは `--keystore ディレクトリ`、環境変数 `TC_SIGN_HOME`、OSのユーザー設定ディレクトリ内の `tc-sign` の順に選びます。例えば `tc-sign key show --keystore .\keys` で別の鍵を表示できます。
 
@@ -91,7 +91,7 @@ tc-sign key storage password
 
 移行時も `--password-file` を指定できます（キーチェーンへ移すときは既存のパスワード、パスワード方式へ移すときは新しいパスワード）。既に指定した方式なら何も変更しません。パスワード方式に戻した後はキーチェーンから鍵を削除します。
 
-キーチェーンの鍵はOSのログインで保護されます。ルート鍵ではなく期限付きで委任を受けたleaf鍵を使うと、rootとしての権限を委任の有効期限までに限定できます。ただし署名日時は自己申告なので、実際の署名時刻が期限内である証明にはなりません。CIなどの自動実行ではパスワード方式を使ってください。
+キーチェーンの鍵はOSのログインで保護されます。ルート鍵ではなく期限付きで委任を受けたleaf鍵を使うと、rootとしての権限を委任の有効期限までに限定できます。ただし時刻証明がない場合、署名日時は自己申告なので、実際の署名時刻が期限内である証明にはなりません。CIなどの自動実行ではパスワード方式を使ってください。
 
 既存の鍵を置き換える場合は `--force` を指定すると、古い `identity.json` と `delegation.json` をそれぞれ `.bak-<UTC時刻>` に退避します。新しい鍵では旧委任を引き継ぎません。キーチェーンにある旧鍵は退避ファイルから参照できるように残します。キーチェーン方式の鍵はOSのユーザーと鍵ストアの絶対パスに結び付くので、ディレクトリを移動したり別の端末へ移す場合は、事前にパスワード方式へ移行するか `key export` で鍵を取り出してください。
 
@@ -103,6 +103,64 @@ CIなどで対話端末がない場合は、鍵の作成・取り込みに `--st
 tc-sign key generate --storage password --password-file C:\path\to\password.txt
 tc-sign sign --password-file C:\path\to\password.txt .\report.pdf
 tc-sign verify --json .\report.pdf
+```
+
+## 時刻証明
+
+漏れた鍵で `signedAt` を過去に偽る攻撃を防ぐため、RFC 3161 タイムスタンプ局(TSA)による時刻証明を、署名ファイル `.tcsig` とは別のファイル `.tst` (既定 `<署名ファイル>.tst`)として取得・検証できます。
+
+### 時刻証明の取得
+
+`sign --timestamp` で署名と同時に時刻証明を取得し、`<出力>.tcsig` と `<出力>.tcsig.tst` を両方書き出します。既存の署名ファイルに対して後から `tc-sign timestamp` で取得することもできます。証明される時刻は TSA に要求した時点になるため、署名直後に取得してください。
+
+TSA の URL は `--tsa URL` または環境変数 `TC_SIGN_TSA` で指定します(`--tsa` を優先)。**既定の TSA は組み込んでいません**。どちらも指定されていない場合は接続せずエラーになります。
+
+```powershell
+# 設定例(公開 TSA の可用性や利用条件は保証されません)
+$env:TC_SIGN_TSA = "https://freetsa.org/tsr"
+# または $env:TC_SIGN_TSA = "http://timestamp.digicert.com"
+
+# 署名と同時に時刻証明を取得 → report.pdf.tcsig と report.pdf.tcsig.tst
+tc-sign sign --timestamp .\report.pdf
+
+# 既存の署名ファイルに後から時刻証明を取得 → report.pdf.tcsig.tst
+tc-sign timestamp .\report.pdf.tcsig
+```
+
+**TSA に送るのは署名ファイル全体を安定文字列化した対象ハッシュ(SHA-256)だけで、対象ファイルの内容・ファイル名・コメントは送りません。** 取得や応答の確認に失敗した場合は何も書き出さず終了コード `1` で終了します。`--timestamp` なしの署名や `verify` はネットワークに接続しません。
+
+### 時刻証明の検証
+
+検証時に信頼する TSA のルート証明書(PEM)を `--tsa-roots ファイル` または環境変数 `TC_SIGN_TSA_ROOTS` で指定します(OS のパス区切り文字 `;` / `:` で複数指定可、`--tsa-roots` が優先)。`TC_SIGN_TSA_ROOTS` を一度設定しておけば、以後の検証では `.tst` があるときに常に時刻証明が確認されます。
+
+```powershell
+$env:TC_SIGN_TSA_ROOTS = "C:\path\to\tsa-root.pem"
+
+# 同じ場所の report.pdf.tcsig.tst を自動で読み込み検証
+tc-sign verify .\report.pdf.tcsig
+
+# 確認済みの時刻証明を必須にする(なければ終了コード 2)
+tc-sign verify --require-timestamp .\report.pdf.tcsig
+
+# 別の場所にある .tst を指定
+tc-sign verify --timestamp-file .\custom.tst --tsa-roots .\tsa-root.pem .\report.pdf
+```
+
+検証結果では時刻証明の状態を次の 3 つに区別し、人向けの表示と `--json` (`time.timestamp.status`) の両方に出力します。
+
+- `verified` (確認済み): 信頼するルート証明書で検証でき、時刻証明の発行時刻(`genTime`)を判定時刻に使います。
+- `unverified` (未確認): `.tst` はあるがルート証明書が指定されていない状態です。トークンの中身は解析せず、`signedAt`(自己申告)で判定します。
+- `none` (なし): `.tst` がない状態です。`signedAt`(自己申告)で判定します。
+
+**信頼するルート証明書を渡さなければ、署名日時の偽装は防げません。** また、検証はオフラインで行うため、TSA 証明書の失効(CRL / OCSP)は確認しません。
+
+### OpenSSL での確認
+
+`tc-sign timestamp --digest` で対象ハッシュを表示し(ネットワークには接続しません)、`openssl ts -verify` で独立して検証できます。
+
+```powershell
+$digest = tc-sign timestamp --digest .\report.pdf.tcsig
+openssl ts -verify -digest $digest -in .\report.pdf.tcsig.tst -token_in -CAfile .\tsa-root.pem
 ```
 
 ## mistlとの紐づけ手順
@@ -144,9 +202,9 @@ mistl key import .\mistl-backup.json
 
 - `.tcsig` はJSONです。`signature` を除く全フィールドを安定文字列化し、Ed25519で署名します。委任の削除や差し替えでも署名は無効になります。
 - 対象の内容を先頭から読み、ファイルサイズとSHA-256を検証します。ファイル名の差異は注意として表示します。対象には通常ファイルを指定してください。
-- 帰属先は委任が有効ならroot、無効なら署名鍵のleafです。有効期間の判定には署名に含まれる `signedAt` を使います。この時刻は署名者の自己申告であり、委任の期限内に実際に署名したことをタイムスタンプ局が証明するものではありません。
+- 帰属先は委任が有効ならroot、無効なら署名鍵のleafです。有効期間の判定には、時刻証明が確認できた場合は時刻証明の発行時刻(`genTime`)、時刻証明がないか未確認の場合は署名に含まれる `signedAt` を使います。時刻証明がない場合の `signedAt` は署名者の自己申告であり、委任の期限内に実際に署名したことを証明するものではありません。また、`signedAt` が検証時の現在時刻より5分を超えて未来の署名は無効になります。
 - 鍵ストアは `identity.json` に公開DID・作成日時と保存方式を記録し、リンク時は `delegation.json` に公開委任を保存します。キーチェーン方式では秘密鍵はキーチェーンだけに置き、パスワード方式では `identity.json` にageのASCII armorで暗号化した鍵を保存します。`key show` はパスワードなしで作成日時と保存方式を表示します。暗号化のscryptコストはageの既定値で、復号時のwork factorは20を上限にします。mistl形式の書き出しはPBKDF2-SHA256とAES-256-GCMを使います。
-- 終了コードは成功が `0`、使い方や入出力などのエラーが `1`、署名・ファイル内容・期待DIDの不一致などによる検証失敗が `2` です。
+- 終了コードは成功が `0`、使い方や入出力などのエラーが `1`、署名・ファイル内容・期待DIDの不一致、未来の署名日時、時刻証明の検証失敗や欠落(`--require-timestamp`)などによる検証失敗が `2` です。
 
 ## 開発時の検証
 
@@ -159,4 +217,4 @@ go test ./...
 gofmt -l .
 ```
 
-`just check` でも静的解析、テスト、ビルドを実行できます。mistlの互換ベクタ、鍵の取り込みと書き出し、ファイル署名、委任の検証、改ざん、操作の自動判定、出力先と既存鍵の保護、キーチェーンへの保存と保存方式の移行をテストします。
+`just check` でも静的解析、テスト、ビルドを実行できます。mistlの互換ベクタ、鍵の取り込みと書き出し、ファイル署名、委任の検証、改ざん、操作の自動判定、出力先と既存鍵の保護、キーチェーンへの保存と保存方式の移行、RFC 3161 時刻証明の取得・検証をテストします。
