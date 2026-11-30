@@ -30,19 +30,22 @@ type VerifyOptions struct {
 	Timestamp        []byte
 	TSARoots         *x509.CertPool
 	RequireTimestamp bool
+	Revocations      [][]byte
 }
 
 // 署名文書は公開情報だけを保持する。
 type Result struct {
-	Valid      bool                    `json:"valid"`
-	Signer     verificationSigner      `json:"signer"`
-	SignedAt   string                  `json:"signedAt"`
-	Time       ResultTime              `json:"time"`
-	Comment    *string                 `json:"comment,omitempty"`
-	File       verificationFile        `json:"file"`
-	Delegation *verificationDelegation `json:"delegation,omitempty"`
-	Notices    []string                `json:"notices"`
-	Errors     []string                `json:"errors"`
+	Valid             bool                     `json:"valid"`
+	Signer            verificationSigner       `json:"signer"`
+	SignedAt          string                   `json:"signedAt"`
+	Time              ResultTime               `json:"time"`
+	Comment           *string                  `json:"comment,omitempty"`
+	File              verificationFile         `json:"file"`
+	Delegation        *verificationDelegation  `json:"delegation,omitempty"`
+	Notices           []string                 `json:"notices"`
+	Errors            []string                 `json:"errors"`
+	Revocation        *ResultRevocation        `json:"revocation,omitempty"`
+	RevocationNotices []ResultRevocationNotice `json:"revocationNotices"`
 
 	timestampRootsProvided bool
 }
@@ -168,27 +171,31 @@ func File(path string, id didkey.Identity, comment *string, delegation map[strin
 }
 
 func ReadSignature(path string) ([]byte, error) {
+	return readSignedDocument(path, "署名ファイル", MaxSignatureSize)
+}
+
+func readSignedDocument(path, label string, limit int64) ([]byte, error) {
 	info, err := regularFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() > MaxSignatureSize {
-		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
 	}
 	f, opened, err := openRegularFile(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if opened.Size() > MaxSignatureSize {
-		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
+	if opened.Size() > limit {
+		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, MaxSignatureSize+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("署名ファイルを読み込めません: %w", err)
+		return nil, fmt.Errorf("%sを読み込めません: %w", label, err)
 	}
-	if len(data) > MaxSignatureSize {
-		return nil, errors.New("署名ファイルは 1 MiB 以下にしてください")
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
 	}
 	return data, nil
 }
@@ -292,7 +299,16 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 		},
 		Notices:                []string{},
 		Errors:                 []string{},
+		RevocationNotices:      []ResultRevocationNotice{},
 		timestampRootsProvided: opts.TSARoots != nil,
+	}
+	var revocations []revocationDocument
+	for i, data := range opts.Revocations {
+		document, err := parseRevocation(data)
+		if err != nil {
+			return result, fmt.Errorf("失効文書 %d: %w", i+1, err)
+		}
+		revocations = append(revocations, document)
 	}
 	now := opts.Now
 	if now.IsZero() {
@@ -427,17 +443,26 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 	}
 
 	// 手順 7: 委任の検証は判定時刻 t を使う
+	var delegationRoot string
 	if delegation, exists := wire["delegation"]; exists {
 		result.Delegation = &verificationDelegation{}
 		if object, ok := delegation.(map[string]any); ok {
+			delegationRoot, _ = object["root"].(string)
 			result.Delegation.Iat, _ = object["iat"].(string)
 			result.Delegation.Exp, _ = object["exp"].(string)
 			if VerifyDelegation(delegation, judgeTime, leaf) == nil {
-				root, _ := object["root"].(string)
 				result.Delegation.Valid = true
-				result.Signer = verificationSigner{ID: root, Root: root, Leaf: leaf, Delegated: true}
+				result.Signer = verificationSigner{ID: delegationRoot, Root: delegationRoot, Leaf: leaf, Delegated: true}
 			}
 		}
+	}
+	// 手順 8: 委任が無効でも署名ファイルに記載された root の失効を適用する。
+	applyRevocations(&result, revocations, delegationRoot, leaf, judgeTime)
+	if result.Revocation != nil && !result.Revocation.BeforeRevocation {
+		if result.Time.Timestamp.Status != timestamp.StatusVerified {
+			return invalid("確認済みの時刻証明がなく、失効前の署名であることを確認できません")
+		}
+		return invalid("時刻証明の時刻が失効時刻以降です")
 	}
 
 	// 手順 9: --expect
@@ -483,6 +508,16 @@ func PrintVerification(out io.Writer, result Result) error {
 	}
 	if result.Comment != nil {
 		fmt.Fprintf(&text, "コメント: %s\n", *result.Comment)
+	}
+	if revocation := result.Revocation; revocation != nil {
+		fmt.Fprintf(&text, "失効: root %s により %s に失効", revocation.Issuer, revocation.RevokedAt)
+		if revocation.BeforeRevocation {
+			fmt.Fprint(&text, "(時刻証明で失効前と確認できたため有効)")
+		}
+		fmt.Fprintln(&text)
+	}
+	for _, notice := range result.RevocationNotices {
+		fmt.Fprintf(&text, "注意: この鍵は root %s から %s 以降の失効が申告されています\n", notice.Issuer, notice.RevokedAt)
 	}
 	if result.File.Name != "" && !result.File.NameMatches {
 		fmt.Fprintf(&text, "注意: 署名時のファイル名 %q と異なります\n", result.File.Name)

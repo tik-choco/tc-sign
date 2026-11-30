@@ -163,6 +163,19 @@ $digest = tc-sign timestamp --digest .\report.pdf.tcsig
 openssl ts -verify -digest $digest -in .\report.pdf.tcsig.tst -token_in -CAfile .\tsa-root.pem
 ```
 
+## 失効
+
+委任した leaf 鍵が漏れたときは、root の鍵ストアで失効文書を発行します。`--at` には RFC 3339 の失効開始時刻を指定します。省略すると現在時刻になります。`--from` には同じ root が発行した文書を指定でき、既存の失効を引き継ぎます。同じ leaf がすでに載っている場合は早い失効時刻が残ります。
+
+```powershell
+tc-sign key revoke --keystore root-store --leaf $leaf --at 2026-11-30T12:00:00Z --reason "鍵の漏えい" -o revocations.json
+tc-sign verify --revocations revocations.json --tsa-roots tsa-root.pem report.pdf
+```
+
+失効文書の root と署名に記載された委任の root が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。委任なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
+
+失効の開始時刻は root の自己申告で、過去の日時も指定できます。root が後から失効を発行し、自分に不利な署名を無効にすることもできます。どの失効文書を適用するかは検証する人が選び、`--revocations` は複数回指定できます。配布方法は利用者に任せます。
+
 ## mistlとの紐づけ手順
 
 ### mistlのルートDIDから委任を受け取る

@@ -28,9 +28,9 @@ const version = "0.1.0"
 const usage = `tc-sign - ファイル電子署名 CLI
 
 使い方:
-  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
+  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] 入力
   tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
-  tc-sign verify [--sig 署名ファイル] [--expect DID] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--json] 入力
+  tc-sign verify [--sig 署名ファイル] [--expect DID] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
   tc-sign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   tc-sign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   tc-sign key show [--json]
@@ -41,6 +41,7 @@ const usage = `tc-sign - ファイル電子署名 CLI
   tc-sign key link 入力|-
   tc-sign key unlink
   tc-sign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
+  tc-sign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file ファイル] [--keystore ディレクトリ]
   tc-sign version
   tc-sign help
 
@@ -126,10 +127,20 @@ func parseFlags(fs *flag.FlagSet, args []string, count int) error {
 	return nil
 }
 
+type revocationPaths []string
+
+func (paths *revocationPaths) String() string { return strings.Join(*paths, ", ") }
+
+func (paths *revocationPaths) Set(path string) error {
+	*paths = append(*paths, path)
+	return nil
+}
+
 func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var output, comment, passwordFile, store, sigPath, expect string
 	var tsaURL, tsaRoots, timestampFile string
+	var revocations revocationPaths
 	var noDelegation, asJSON, withTimestamp, requireTimestamp bool
 	if command != "verify" {
 		fs.StringVar(&output, "o", "", "出力先")
@@ -146,6 +157,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 		fs.StringVar(&timestampFile, "timestamp-file", "", "時刻証明ファイル")
 		fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
+		fs.Var(&revocations, "revocations", "失効文書のファイル(複数回指定可)")
 	}
 	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
 	if err := parseFlags(fs, args, 1); err != nil {
@@ -174,7 +186,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 				}
 			}
 		} else {
-			for _, name := range []string{"sig", "expect", "json", "timestamp-file", "require-timestamp"} {
+			for _, name := range []string{"sig", "expect", "json", "timestamp-file", "require-timestamp", "revocations"} {
 				if setFlags[name] {
 					return fmt.Errorf("署名では --%s オプションは指定できません", name)
 				}
@@ -184,7 +196,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	if command == "verify" || autoVerify {
 		fmt.Fprintln(stderr, "検証:", input)
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
-		return runVerification(input, sigPath, expect, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], requireTimestamp, inputIsSignature, asJSON, stdout)
+		return runVerification(input, sigPath, expect, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], requireTimestamp, inputIsSignature, asJSON, revocations, stdout)
 	}
 	var includedComment *string
 	if setFlags["comment"] {
@@ -194,7 +206,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, withTimestamp, tsaURL, tsaRoots, setFlags["tsa-roots"], stdin, stdout, stderr)
 }
 
-func runVerification(input, sigPath, expect, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, requireTimestamp, inputIsSignature, asJSON bool, stdout io.Writer) error {
+func runVerification(input, sigPath, expect, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, requireTimestamp, inputIsSignature, asJSON bool, revocationFiles []string, stdout io.Writer) error {
 	target := input
 	if inputIsSignature {
 		target = ""
@@ -221,12 +233,21 @@ func runVerification(input, sigPath, expect, timestampFile string, timestampFile
 	if err != nil {
 		return err
 	}
+	var revocations [][]byte
+	for _, path := range revocationFiles {
+		data, err := sign.ReadRevocation(path)
+		if err != nil {
+			return fmt.Errorf("失効文書 %q: %w", path, err)
+		}
+		revocations = append(revocations, data)
+	}
 	result, err := sign.VerifyFile(target, sigPath, sign.VerifyOptions{
 		Expect:           expect,
 		Now:              time.Now(),
 		Timestamp:        tsData,
 		TSARoots:         roots,
 		RequireTimestamp: requireTimestamp,
+		Revocations:      revocations,
 	})
 	if err != nil {
 		return err
@@ -482,6 +503,9 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return errors.New("鍵のコマンドを指定してください")
 	}
 	command, args := args[0], args[1:]
+	if command == "revoke" {
+		return revokeKey(args, stdin, stdout, stderr)
+	}
 	fs := flags(stderr)
 	store := fs.String("keystore", "", "鍵ストア")
 	var passwordFile, importPassphraseFile, exportPassphraseFile, output, leaf, ttlText, storage string
@@ -591,6 +615,66 @@ func unlockKey(dir, passwordFile string, stdin io.Reader, stderr io.Writer) (did
 	return keystore.UnlockIdentity(dir, func() ([]byte, error) {
 		return readKeyPassword(stdin, stderr, passwordFile, "パスワード", false)
 	})
+}
+
+func revokeKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs := flags(stderr)
+	store := fs.String("keystore", "", "鍵ストア")
+	passwordFile := fs.String("password-file", "", "パスワードファイル")
+	leaf := fs.String("leaf", "", "失効させる委任先の DID")
+	atText := fs.String("at", "", "失効の開始時刻(RFC 3339)")
+	reason := fs.String("reason", "", "失効の理由")
+	from := fs.String("from", "", "引き継ぐ失効文書")
+	output := fs.String("o", "", "出力先")
+	if err := parseFlags(fs, args, 0); err != nil {
+		return err
+	}
+	if _, err := didkey.ToPublicKey(*leaf); err != nil {
+		return errors.New("--leaf に正しい Ed25519 did:key を指定してください")
+	}
+	setFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+	now := time.Now()
+	at := now
+	if setFlags["at"] {
+		var err error
+		at, err = time.Parse(time.RFC3339, *atText)
+		if err != nil {
+			return errors.New("--at に RFC 3339 の時刻を指定してください")
+		}
+	}
+	if !setFlags["reason"] {
+		reason = nil
+	}
+	var previous []byte
+	if setFlags["from"] {
+		var err error
+		previous, err = sign.ReadRevocation(*from)
+		if err != nil {
+			return fmt.Errorf("失効文書 %q: %w", *from, err)
+		}
+	}
+	dir, err := keystore.Path(*store)
+	if err != nil {
+		return err
+	}
+	id, err := unlockKey(dir, *passwordFile, stdin, stderr)
+	if err != nil {
+		return err
+	}
+	defer clear(id.PrivateKey)
+	data, err := sign.IssueRevocation(id.PrivateKey, *leaf, at, reason, previous, now)
+	if err != nil {
+		return err
+	}
+	if *output == "" {
+		_, err = stdout.Write(data)
+		return err
+	}
+	if err := fileio.WriteExclusive(*output, data, 0600); err != nil {
+		return fmt.Errorf("失効文書の書き出し: %w", err)
+	}
+	return nil
 }
 
 func exportKey(dir, output, passwordFile, passphraseFile string, stdin io.Reader, stdout, stderr io.Writer) error {
