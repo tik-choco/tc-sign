@@ -1,0 +1,327 @@
+package sign
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tik-choco/tc-sign/internal/timestamp"
+)
+
+func TestExplainTable(t *testing.T) {
+	jst := time.FixedZone("JST", 9*60*60)
+	const (
+		rootDID  = "did:key:z6MkRootTest000000000000000000000000000000000001"
+		leafDID  = "did:key:z6MkLeafTest000000000000000000000000000000000002"
+		otherDID = "did:key:z6MkOtherTest00000000000000000000000000000000003"
+		tsaName  = "CN=Test TSA,O=Test Org"
+		signedAt = "2026-11-30T00:00:00.000Z"
+		genTime  = "2026-11-30T00:05:00.000Z"
+		delIat   = "2026-11-01T00:00:00.000Z"
+		delExp   = "2026-12-31T00:00:00.000Z"
+		revAt    = "2026-11-30T03:00:00.000Z"
+	)
+
+	type overallKind struct {
+		name         string
+		status       ExplainStatus
+		mark         string
+		wantHeadline string
+		wantDetail   string
+	}
+	overalls := []overallKind{
+		{
+			name:         "確認済み(一覧)",
+			status:       ExplainVerified,
+			mark:         "✔",
+			wantHeadline: "✔ 確認済み: 署名は正しく、署名者は山田デザイン事務所です",
+		},
+		{
+			name:         "確認済み(照合欄)",
+			status:       ExplainVerified,
+			mark:         "✔",
+			wantHeadline: "✔ 確認済み: 署名は正しく、署名者はあなたが入力した DID の持ち主です",
+		},
+		{
+			name:         "署名者が未確認",
+			status:       ExplainSignerUnconfirmed,
+			mark:         "⚠",
+			wantHeadline: "⚠ 署名者が未確認: このファイルに署名を付けた人が誰かは、まだ分かりません。誰でも自分の鍵で署名を作れます",
+			wantDetail:   signerUnconfirmedDetail,
+		},
+		{
+			name:         "無効",
+			status:       ExplainInvalid,
+			mark:         "✖",
+			wantHeadline: "✖ 無効: この署名は確認できませんでした",
+		},
+		{
+			name:         "確認を始められなかった",
+			status:       ExplainError,
+			mark:         "?",
+			wantHeadline: "? 確認を始められませんでした",
+			wantDetail:   "対象ファイルが指定されていません",
+		},
+	}
+
+	tsKinds := []struct {
+		name     string
+		status   string
+		wantText string
+	}{
+		{
+			name:     "なし",
+			status:   timestamp.StatusNone,
+			wantText: "署名日時: 2026年11月30日 9:00(日本時間)。これは署名した人が自分で記録した日時で、第三者による証明はありません",
+		},
+		{
+			name:     "未確認",
+			status:   timestamp.StatusUnverified,
+			wantText: "時刻証明が付いていますが、まだ確認していません(この確認は任意です)。それまでは、署名日時は署名した人が自分で記録したものとして扱います。確認したい場合は、時刻証明の発行元(TSA)のルート証明書を、署名した人から受け取るのではなく、発行元の公式サイトなど別の経路で入手して「詳しい設定」で追加してください",
+		},
+		{
+			name:     "確認済み",
+			status:   timestamp.StatusVerified,
+			wantText: "時刻証明: 確認済み。このファイルの署名が遅くとも 2026年11月30日 9:05(日本時間)には存在していたことを、時刻証明の発行元「" + tsaName + "」が証明しています",
+		},
+	}
+
+	delKinds := []struct {
+		name     string
+		wantText string
+	}{
+		{
+			name:     "なし",
+			wantText: "署名した鍵: 署名者本人の鍵です",
+		},
+		{
+			name:     "有効",
+			wantText: "署名した鍵: 署名者本人(DID " + rootDID + ")が、自分の代わりに署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: 2026年11月1日 9:00(日本時間) から 2026年12月31日 9:00(日本時間) まで。署名者としては本人として扱います",
+		},
+		{
+			name:     "無効",
+			wantText: "⚠ 本人から委任されたと書かれていますが、その委任は確認できませんでした。この署名は、署名した鍵(DID " + leafDID + ")だけのものとして扱います",
+		},
+	}
+
+	revKinds := []struct {
+		name     string
+		wantText string
+	}{
+		{
+			name:     "なし",
+			wantText: "",
+		},
+		{
+			name:     "失効前と確認",
+			wantText: "失効: この鍵は 2026年11月30日 12:00(日本時間) に、本人(root)によって使用停止(失効)にされています。この署名は、時刻証明により失効より前に作られたと確認できたため有効です",
+		},
+		{
+			name:     "失効後",
+			wantText: "✖ この鍵は 2026年11月30日 12:00(日本時間) に、本人(root)によって使用停止(失効)にされています。この署名が失効より前に作られたことを確認できません",
+		},
+		{
+			name:     "別rootの申告",
+			wantText: "⚠ この鍵は、root " + otherDID + " から 2026年11月30日 12:00(日本時間) 以降の使用停止(失効)が申告されています",
+		},
+	}
+
+	var table strings.Builder
+	table.WriteString("\n| 総合結果 | 時刻証明 | 委任 | 失効 | 最初の文 | 署名した鍵 | 時刻 | 失効 |\n")
+	table.WriteString("|---|---|---|---|---|---|---|---|\n")
+
+	tested := 0
+	for _, ov := range overalls {
+		if ov.status == ExplainError {
+			exp := Explain(Result{}, errors.New("対象ファイルが指定されていません"), jst, "日本時間")
+			if exp.Status != ov.status || exp.Mark != ov.mark || exp.Headline != ov.wantHeadline || exp.Detail != ov.wantDetail {
+				t.Fatalf("エラー時の文言が異なります: %+v", exp)
+			}
+			if exp.SignerKey != nil || exp.Time != nil || len(exp.Revocation) != 0 {
+				t.Fatalf("エラー時は詳細が空であるべきです: %+v", exp)
+			}
+			fmt.Fprintf(&table, "| %s | - | - | - | %s | - | - | - |\n", ov.name, exp.Headline)
+			tested++
+			continue
+		}
+
+		for _, ts := range tsKinds {
+			for _, del := range delKinds {
+				for _, rev := range revKinds {
+					// 到達不可能な組み合わせを除外する:
+					// - 失効前と確認は時刻証明が確認済みかつ委任ありのときのみ成立する
+					if rev.name == "失効前と確認" && (ts.status != timestamp.StatusVerified || del.name == "なし") {
+						continue
+					}
+					// - 失効後は委任ありかつ総合結果が無効のときのみ成立する
+					if rev.name == "失効後" && (del.name == "なし" || ov.status != ExplainInvalid) {
+						continue
+					}
+					// 確認済み(照合欄)は代表的な組み合わせで確認し、表の重複を抑える
+					if ov.name == "確認済み(照合欄)" && (del.name != "なし" || rev.name != "なし") {
+						continue
+					}
+
+					res := Result{
+						Valid:    ov.status == ExplainVerified || ov.status == ExplainSignerUnconfirmed,
+						SignedAt: signedAt,
+						Signer:   verificationSigner{ID: leafDID, Leaf: leafDID},
+						File:     verificationFile{Name: "report.pdf", NameMatches: true},
+						Time: ResultTime{
+							Source: "self-declared",
+							At:     signedAt,
+							Timestamp: ResultTimestamp{
+								Status: ts.status,
+							},
+						},
+					}
+					if ov.name == "確認済み(一覧)" {
+						res.Identity = ResultIdentity{Checked: true, By: []string{"signers"}}
+						res.Signer.Name = "山田デザイン事務所"
+					} else if ov.name == "確認済み(照合欄)" {
+						res.Identity = ResultIdentity{Checked: true, By: []string{"expect"}}
+					} else if ov.status == ExplainInvalid {
+						res.Errors = []string{"検証に失敗しました"}
+					}
+
+					if ts.status == timestamp.StatusVerified {
+						res.Time.Source = "timestamp"
+						res.Time.At = genTime
+						res.Time.Timestamp.GenTime = genTime
+						res.Time.Timestamp.TSA = tsaName
+					}
+
+					switch del.name {
+					case "有効":
+						res.Signer.ID = rootDID
+						res.Signer.Root = rootDID
+						res.Signer.Delegated = true
+						res.Delegation = &verificationDelegation{Valid: true, Iat: delIat, Exp: delExp}
+					case "無効":
+						res.Delegation = &verificationDelegation{Valid: false, Iat: delIat, Exp: delExp}
+					}
+
+					switch rev.name {
+					case "失効前と確認":
+						res.Revocation = &ResultRevocation{Issuer: rootDID, RevokedAt: revAt, BeforeRevocation: true}
+					case "失効後":
+						res.Revocation = &ResultRevocation{Issuer: rootDID, RevokedAt: revAt, BeforeRevocation: false}
+					case "別rootの申告":
+						res.RevocationNotices = []ResultRevocationNotice{{Issuer: otherDID, RevokedAt: revAt}}
+					}
+
+					caseName := fmt.Sprintf("%s/時刻:%s/委任:%s/失効:%s", ov.name, ts.name, del.name, rev.name)
+					t.Run(caseName, func(t *testing.T) {
+						exp := Explain(res, nil, jst, "日本時間")
+						if exp.Status != ov.status || exp.Mark != ov.mark || exp.Headline != ov.wantHeadline || exp.Detail != ov.wantDetail {
+							t.Fatalf("総合結果が異なります:\ngot:  status=%q mark=%q headline=%q detail=%q\nwant: status=%q mark=%q headline=%q detail=%q",
+								exp.Status, exp.Mark, exp.Headline, exp.Detail, ov.status, ov.mark, ov.wantHeadline, ov.wantDetail)
+						}
+						if exp.SignerKey == nil || exp.SignerKey.Text != del.wantText {
+							t.Fatalf("署名した鍵の文言が異なります:\ngot:  %v\nwant: %q", exp.SignerKey, del.wantText)
+						}
+						if exp.Time == nil || exp.Time.Text != ts.wantText {
+							t.Fatalf("時刻の文言が異なります:\ngot:  %v\nwant: %q", exp.Time, ts.wantText)
+						}
+						// UTC 時刻も含まれることを確認
+						if !strings.Contains(strings.Join(exp.Time.Details, "\n"), "UTC") {
+							t.Fatalf("時刻の補足に UTC が含まれていません: %v", exp.Time.Details)
+						}
+						if rev.wantText == "" {
+							if len(exp.Revocation) != 0 {
+								t.Fatalf("失効なしなのに項目があります: %+v", exp.Revocation)
+							}
+						} else {
+							if len(exp.Revocation) != 1 || exp.Revocation[0].Text != rev.wantText {
+								t.Fatalf("失効の文言が異なります:\ngot:  %+v\nwant: %q", exp.Revocation, rev.wantText)
+							}
+							if !strings.Contains(strings.Join(exp.Revocation[0].Details, "\n"), "UTC") {
+								t.Fatalf("失効の補足に UTC が含まれていません: %v", exp.Revocation[0].Details)
+							}
+						}
+					})
+
+					revText := "-"
+					if rev.wantText != "" {
+						revText = rev.wantText
+					}
+					fmt.Fprintf(&table, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+						ov.name, ts.name, del.name, rev.name, ov.wantHeadline, del.wantText, ts.wantText, revText)
+					tested++
+				}
+			}
+		}
+	}
+
+	if tested < 50 {
+		t.Fatalf("組み合わせ件数が少なすぎます: %d", tested)
+	}
+	t.Log(table.String())
+}
+
+func TestExplainNoticesReasonsAndEdgeCases(t *testing.T) {
+	jst := time.FixedZone("JST", 9*60*60)
+	comment := "検収用"
+	reason := "鍵の漏えい"
+	res := Result{
+		Valid:    false,
+		SignedAt: "2026-11-30T00:00:00.000Z",
+		Signer:   verificationSigner{ID: "did:key:z6MkLeaf", Leaf: "did:key:z6MkLeaf"},
+		Comment:  &comment,
+		File:     verificationFile{Name: "original.pdf", NameMatches: false},
+		Time: ResultTime{
+			Source: "self-declared",
+			At:     "2026-11-30T00:00:00.000Z",
+			Timestamp: ResultTimestamp{
+				Status: timestamp.StatusUnverified,
+			},
+		},
+		timestampRootsProvided: true,
+		Revocation: &ResultRevocation{
+			Issuer:           "did:key:z6MkRoot",
+			RevokedAt:        "2026-11-30T01:00:00.000Z",
+			Reason:           &reason,
+			BeforeRevocation: false,
+		},
+		Notices: []string{"署名日時が時刻証明の時刻より 1 時間以上前です"},
+		Errors:  []string{"時刻証明の検証に失敗しました: 不正なトークン"},
+	}
+
+	exp := Explain(res, nil, jst, "日本時間")
+	if exp.Status != ExplainInvalid || exp.Mark != "✖" {
+		t.Fatalf("総合結果が異なります: %+v", exp)
+	}
+	if exp.Time == nil || exp.Time.Kind != "error" || !strings.Contains(exp.Time.Text, "指定されたルート証明書では検証できませんでした") {
+		t.Fatalf("ルート証明書指定時の未確認時刻証明の表示が異なります: %+v", exp.Time)
+	}
+	wantNotices := []string{
+		"署名時のファイル名「original.pdf」と異なります",
+		"署名日時が時刻証明の時刻より 1 時間以上前です",
+	}
+	if !slices.Equal(exp.Notices, wantNotices) {
+		t.Fatalf("注意が異なります: got=%v want=%v", exp.Notices, wantNotices)
+	}
+	if !slices.Equal(exp.Reasons, res.Errors) {
+		t.Fatalf("無効の理由が異なります: got=%v want=%v", exp.Reasons, res.Errors)
+	}
+	if exp.Comment == nil || *exp.Comment != comment {
+		t.Fatalf("コメントが異なります: %v", exp.Comment)
+	}
+	if len(exp.Revocation) != 1 || !slices.Contains(exp.Revocation[0].Details, "理由: 鍵の漏えい") {
+		t.Fatalf("失効理由が含まれていません: %+v", exp.Revocation)
+	}
+
+	// nil のタイムゾーンは UTC として扱う。
+	utcExp := Explain(Result{
+		Valid:    true,
+		SignedAt: "2026-11-30T00:00:00.000Z",
+		Signer:   verificationSigner{ID: "did:key:z6MkLeaf", Leaf: "did:key:z6MkLeaf"},
+		Time:     ResultTime{Timestamp: ResultTimestamp{Status: timestamp.StatusNone}},
+	}, nil, nil, "")
+	if utcExp.Time == nil || !strings.Contains(utcExp.Time.Text, "2026年11月30日 0:00(UTC)") {
+		t.Fatalf("UTC フォールバックが異なります: %+v", utcExp.Time)
+	}
+}

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>tc-sign 署名検証</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>tc-sign 署名検証</h1>
+    <p class="subtitle">受け取ったファイルと署名ファイル(.tcsig)をブラウザの中だけで検証します。</p>
+  </header>
+
+  <main class="container">
+    <!-- 総合結果(ページのいちばん上に 1 つだけ表示) -->
+    <section id="result-section" class="result-card" aria-live="polite" hidden>
+      <div id="result-headline" class="result-headline"></div>
+      <p id="result-detail" class="result-detail" hidden></p>
+
+      <div id="result-reasons-wrap" class="result-block result-reasons" hidden>
+        <h2>確認できなかった理由</h2>
+        <ul id="result-reasons"></ul>
+      </div>
+
+      <div id="result-details" class="result-details" hidden>
+        <div id="detail-signer" class="detail-item" hidden>
+          <p class="detail-text"></p>
+          <ul class="detail-meta" hidden></ul>
+        </div>
+        <div id="detail-time" class="detail-item" hidden>
+          <p class="detail-text"></p>
+          <ul class="detail-meta" hidden></ul>
+        </div>
+        <div id="detail-revocation-list" class="detail-revocation-list" hidden></div>
+        <div id="detail-comment" class="detail-item" hidden>
+          <p class="detail-text"></p>
+        </div>
+        <div id="detail-notices-wrap" class="detail-item detail-item-warn" hidden>
+          <h3>注意</h3>
+          <ul id="detail-notices"></ul>
+        </div>
+      </div>
+
+      <div id="result-actions" class="result-actions" hidden>
+        <button type="button" id="download-json-btn" class="btn btn-secondary">検証結果の JSON を保存</button>
+      </div>
+    </section>
+
+    <!-- 読み込み・進捗表示 -->
+    <section id="status-section" class="status-bar" aria-live="polite">
+      <p id="engine-status" class="engine-status">検証プログラムを読み込んでいます…</p>
+      <div id="progress-wrap" class="progress-wrap" hidden>
+        <progress id="verify-progress" max="100" value="0"></progress>
+        <div class="progress-row">
+          <span id="progress-text" class="progress-text">検証中…</span>
+          <button type="button" id="cancel-btn" class="btn btn-danger">中止</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ファイル入力 -->
+    <section class="panel" aria-labelledby="files-heading">
+      <h2 id="files-heading">1. ファイルを選ぶ</h2>
+      <div id="drop-zone" class="drop-zone" tabindex="0" role="region" aria-label="ファイルのドロップ領域">
+        <p class="drop-text">ここにファイルと署名ファイル(.tcsig)をドラッグ、または下のボタンから選びます。</p>
+        <p class="drop-hint">まとめて選ぶことも、1 つずつ追加することもできます。</p>
+        <div class="picker-row">
+          <label for="file-input" class="btn btn-primary">ファイルを選ぶ</label>
+          <input id="file-input" class="visually-hidden" type="file" multiple>
+        </div>
+      </div>
+
+      <div id="file-list-wrap" class="file-list-wrap" hidden>
+        <h3>選んだファイル</h3>
+        <ul id="file-list" class="file-list"></ul>
+      </div>
+    </section>
+
+    <!-- 相手から知らされた DID の照合欄 -->
+    <section class="panel" aria-labelledby="expect-heading">
+      <h2 id="expect-heading">2. 相手から知らされた DID(任意・推奨)</h2>
+      <label for="expect-did" class="field-label">
+        署名した本人を確かめるには、相手から(メールや契約書など、このファイルとは別の方法で)知らされた DID を貼り付けてください。
+      </label>
+      <textarea id="expect-did" class="did-input" rows="2" placeholder="did:key:z6Mk…" autocomplete="off" spellcheck="false"></textarea>
+    </section>
+
+    <!-- 詳しい設定 -->
+    <details class="panel advanced-panel">
+      <summary class="advanced-summary">詳しい設定(時刻証明・ルート証明書・失効文書・署名者の一覧)</summary>
+      <div class="advanced-body">
+        <div class="field-group">
+          <label for="timestamp-input" class="field-label">時刻証明ファイル(.tst)</label>
+          <input id="timestamp-input" class="file-control" type="file">
+        </div>
+
+        <div class="field-group">
+          <label for="roots-input" class="field-label">信頼する TSA のルート証明書(.pem / .crt / .cer、複数可)</label>
+          <input id="roots-input" class="file-control" type="file" multiple>
+        </div>
+
+        <div class="field-group">
+          <label for="revocations-input" class="field-label">失効文書(tc-sign:revocation の JSON、複数可)</label>
+          <input id="revocations-input" class="file-control" type="file" multiple>
+        </div>
+
+        <div class="field-group">
+          <label for="signers-input" class="field-label">署名者の一覧(allowed signers)</label>
+          <input id="signers-input" class="file-control" type="file">
+          <div id="signers-selected" class="selected-inline" hidden>
+            <span id="signers-filename" class="mono-wrap"></span>
+            <button type="button" id="signers-clear-btn" class="btn btn-small">取り除く</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="signer-name-input" class="field-label">照合する署名者の名前(署名者の一覧と併用)</label>
+          <input id="signer-name-input" class="text-input" type="text" autocomplete="off">
+        </div>
+
+        <div class="field-group checkbox-group">
+          <input id="require-timestamp-input" type="checkbox">
+          <label for="require-timestamp-input">確認済みの時刻証明を必須にする</label>
+        </div>
+      </div>
+    </details>
+
+    <!-- 検証ボタン -->
+    <div class="action-bar">
+      <button type="button" id="verify-btn" class="btn btn-primary btn-large" disabled>検証する</button>
+    </div>
+
+    <!-- 外部送信しない説明 -->
+    <section class="privacy-box" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">ファイルは外部に送信しません</h2>
+      <p>このページは、選んだファイルを外部に送信しません。検証はこのブラウザの中だけで行います(Content-Security-Policy で外部への接続を禁止しています。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>tc-sign — ソースコード・ライセンス: リポジトリ同梱の LICENSE / THIRD_PARTY_NOTICES を参照してください。</p>
+  </footer>
+</body>
+</html>

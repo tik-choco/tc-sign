@@ -38,3 +38,7 @@ check: fmt-check vet test build
 # CLI を Go の bin ディレクトリにインストールします。
 install:
     go install ./cmd/tc-sign
+
+# 検証ページと tc-sign.wasm を web/dist/ にビルドします。
+web:
+    go run ./web/build

@@ -99,3 +99,88 @@ jobs:
         with:
           name: fuzz-failures
           path: internal/**/testdata/fuzz/
+
+  wasm:
+    name: wasm (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go を用意する
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - name: Node.js を用意する
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: 依存を取得する
+        run: go mod download
+
+      # TestRequest は httptest を使う TSA への HTTP 要求(CLI 専用)のテストであり、
+      # ブラウザ検証(WASM)では使わないため除外する。
+      - name: WASM 環境でテストを実行する
+        shell: bash
+        run: |
+          WASM_EXEC="$(go env GOROOT)/lib/wasm/wasm_exec_node.js"
+          if [ ! -f "$WASM_EXEC" ]; then
+            WASM_EXEC="$(go env GOROOT)/misc/wasm/wasm_exec_node.js"
+          fi
+          GOOS=js GOARCH=wasm go test -exec="node $WASM_EXEC" -skip '^TestRequest$' ./internal/stablejson ./internal/timestamp ./internal/sign ./internal/webverify
+
+  e2e:
+    name: e2e (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go を用意する
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - name: Node.js を用意する
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/e2e/package-lock.json
+
+      # テストはネットワークに接続しない。依存とブラウザの取得はテストより前の手順で行う。
+      - name: Go の依存を取得する
+        run: go mod download
+
+      - name: 検証ページをビルドする
+        run: go run ./web/build
+
+      - name: E2E テスト用の入力ファイルを生成する
+        run: go run ./web/e2e/fixtures
+
+      - name: Playwright の依存を取得する
+        working-directory: web/e2e
+        run: npm ci
+
+      - name: ブラウザを取得する
+        working-directory: web/e2e
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Playwright テストを実行する
+        working-directory: web/e2e
+        run: npx playwright test
+
+      - name: 失敗時の Playwright レポートを保存する
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            web/e2e/playwright-report/
+            web/e2e/test-results/

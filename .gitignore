@@ -20,3 +20,10 @@ local-data/
 # ローカルツールの作業ディレクトリ
 .concord/
 .omc/
+
+# 検証ページのビルド成果物と E2E テストの一時ファイル
+web/dist/
+web/e2e/node_modules/
+web/e2e/test-results/
+web/e2e/playwright-report/
+web/e2e/.fixtures/
