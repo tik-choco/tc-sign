@@ -487,11 +487,11 @@ BSD と MIT は、バイナリで配布するときも著作権表示とライ�
 
 ### 9.2 CI(GitHub Actions)
 
-- `push` と `pull_request` のたびに、Windows / macOS / Linux で `gofmt -l .` が空であること、`go vet ./...`、`go test ./...`、`go build ./cmd/tc-sign` を実行する(`just check` 相当に gofmt を加えたもの。`just check` にも gofmt の検査を加える)
+- `push` と `pull_request` のたびに、Windows / macOS / Linux で `gofmt -l .` が空であること、`go vet ./...`、`go test ./...`、`go build ./cmd/tc-sign` を実行する(`just check` 相当。`just check` にも gofmt の検査 `just fmt-check` を加える)。Go は最新の安定版を使い、Linux では `go.mod` に書いた最小の版でも同じ検査をする
 - ファジング(`FuzzVerify`、`FuzzParseSigners`、`FuzzParseRevocation`)は Linux だけで各 30 秒。ファジングの結果は OS に依存しない解析処理なので、3 つの OS で重ねて回すより時間を節約する
 - WASM: Linux で `GOOS=js GOARCH=wasm` のテスト(§9.4「CLI と WASM の一致の確認」)を Node で実行する
 - テストはネットワークに接続しない。モジュールと Go の取得はテストの前の手順で行う
-- 使う Action は GitHub 公式のもの(`actions/checkout`、`actions/setup-go`、`actions/setup-node`)だけにし、コミットの SHA で固定する。権限は `contents: read` だけにする
+- 使う Action は GitHub 公式のもの(`actions/checkout`、`actions/setup-go`、`actions/setup-node`、`actions/upload-artifact`)だけにし、コミットの SHA で固定する。権限は `contents: read` だけにする。ファジングで失敗した入力は Artifact として保存し、回帰用の入力として取り込めるようにする(`just fuzz` で手元でも同じものを回せる)
 
 ### 9.3 検証の中核をファイルパスから切り離す
 
