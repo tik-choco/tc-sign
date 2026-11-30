@@ -1,3 +1,5 @@
+//go:build !js
+
 package timestamp
 
 import (
@@ -20,11 +22,6 @@ type timeStampReq struct {
 	MessageImprint messageImprint
 	Nonce          *big.Int `asn1:"optional"`
 	CertReq        bool     `asn1:"optional"`
-}
-
-type messageImprint struct {
-	HashAlgorithm pkix.AlgorithmIdentifier
-	HashedMessage []byte
 }
 
 type timeStampResp struct {

@@ -2,6 +2,7 @@ package timestamp
 
 import (
 	"crypto"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"errors"
 	"time"
@@ -71,4 +72,10 @@ func supportedDigestHash(oid asn1.ObjectIdentifier, params asn1.RawValue) (crypt
 	default:
 		return 0, errors.New("対応していないハッシュ方式です(SHA-256 / SHA-384 / SHA-512 のみ対応)")
 	}
+}
+
+// messageImprint は TimeStampReq と TSTInfo に共通する対象ハッシュの構造です。
+type messageImprint struct {
+	HashAlgorithm pkix.AlgorithmIdentifier
+	HashedMessage []byte
 }
