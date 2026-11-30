@@ -469,7 +469,9 @@ DID の持ち主をドメインで確かめる仕組みの案です。独自の�
 
 ### 9.1 LICENSE と依存のライセンス
 
-種類は利用者が決めます。依存(`go list -deps` で Windows / macOS / Linux のビルドに入るもの)はすべて、出典の表示を条件に再配布を認める許容型のライセンスです。
+tc-sign のライセンスは Mozilla Public License 2.0 とします。tik-choco の他のリポジトリに合わせたもので、特に互換の正本である mistl / mistseed(と mistan)が MPL-2.0 です。MPL-2.0 はファイル単位のコピーレフトで、許容型のライセンスのコードと組み合わせて配布できます。
+
+依存(`go list -deps` で Windows / macOS / Linux のビルドに入るもの)はすべて、出典の表示を条件に再配布を認める許容型のライセンスです。
 
 | モジュール | ライセンス | 入る OS |
 |---|---|---|
@@ -481,7 +483,7 @@ DID の持ち主をドメインで確かめる仕組みの案です。独自の�
 | `github.com/godbus/dbus/v5` | BSD-2-Clause | Linux |
 | Go の標準ライブラリとランタイム、`wasm_exec.js` | BSD-3-Clause | すべて(検証ページを含む) |
 
-BSD と MIT は、バイナリで配布するときも著作権表示とライセンス文の同梱を求めます。リリース物と検証ページには、これらをまとめた `THIRD_PARTY_NOTICES` を同梱します。
+BSD と MIT は、バイナリで配布するときも著作権表示とライセンス文の同梱を求めます。これらをまとめた `THIRD_PARTY_NOTICES` をリポジトリに置き、リリース物と検証ページに同梱します。`go.mod` の依存と `THIRD_PARTY_NOTICES` の記載(モジュールと版)が一致することはテストで確かめます。
 
 ### 9.2 CI(GitHub Actions)
 

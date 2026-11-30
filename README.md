@@ -268,3 +268,9 @@ gofmt -l .
 ```
 
 `just check` でも静的解析、テスト、ビルドを実行できます。mistlの互換ベクタ、鍵の取り込みと書き出し、ファイル署名、委任の検証、改ざん、操作の自動判定、出力先と既存鍵の保護、キーチェーンへの保存と保存方式の移行、RFC 3161 時刻証明の取得・検証、署名者の一覧による照合をテストします。
+
+## ライセンス
+
+[Mozilla Public License 2.0](LICENSE)(mistl / mistseed と同じ)です。
+
+依存ライブラリ(age、go-keyring、golang.org/x の各パッケージなど)は BSD / MIT のライセンスで、tc-sign のライセンスと両立します。ビルド済みのバイナリと検証ページに含まれるソフトウェアの著作権表示とライセンス文は [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) にまとめています。
