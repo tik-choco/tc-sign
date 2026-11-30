@@ -208,8 +208,13 @@ func TestVerifyChecksAndAlgorithms(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := Verify(tok, digest, tsa.Roots, now); err == nil {
+				_, err = Verify(tok, digest, tsa.Roots, now)
+				if err == nil {
 					t.Fatalf("EKU(%s) が拒否されませんでした", tc.name)
+				}
+				// 別の検査で偶然拒否されたのではなく、検査 2 で拒否されたこと
+				if !strings.Contains(err.Error(), "拡張鍵用途") {
+					t.Fatalf("EKU(%s) が検査 2 以外の理由で拒否されました: %v", tc.name, err)
 				}
 				// roots == nil でも検査 2 は実行されること
 				if _, err := Verify(tok, digest, nil, now); err == nil {
