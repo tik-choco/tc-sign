@@ -28,9 +28,9 @@ const version = "0.1.0"
 const usage = `tc-sign - ファイル電子署名 CLI
 
 使い方:
-  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] 入力
+  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--signers ファイル [--name 名前]] 入力
   tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
-  tc-sign verify [--sig 署名ファイル] [--expect DID] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
+  tc-sign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
   tc-sign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   tc-sign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   tc-sign key show [--json]
@@ -139,7 +139,7 @@ func (paths *revocationPaths) Set(path string) error {
 func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var output, comment, passwordFile, store, sigPath, expect string
-	var tsaURL, tsaRoots, timestampFile string
+	var tsaURL, tsaRoots, timestampFile, signersFile, signerName string
 	var revocations revocationPaths
 	var noDelegation, asJSON, withTimestamp, requireTimestamp bool
 	if command != "verify" {
@@ -154,6 +154,8 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	if command != "sign" {
 		fs.StringVar(&sigPath, "sig", "", "署名ファイル")
 		fs.StringVar(&expect, "expect", "", "期待する署名者の DID")
+		fs.StringVar(&signersFile, "signers", "", "署名者の一覧のファイル")
+		fs.StringVar(&signerName, "name", "", "署名者の一覧で照合する名前")
 		fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 		fs.StringVar(&timestampFile, "timestamp-file", "", "時刻証明ファイル")
 		fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
@@ -186,7 +188,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 				}
 			}
 		} else {
-			for _, name := range []string{"sig", "expect", "json", "timestamp-file", "require-timestamp", "revocations"} {
+			for _, name := range []string{"sig", "expect", "signers", "name", "json", "timestamp-file", "require-timestamp", "revocations"} {
 				if setFlags[name] {
 					return fmt.Errorf("署名では --%s オプションは指定できません", name)
 				}
@@ -194,9 +196,19 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		}
 	}
 	if command == "verify" || autoVerify {
+		if setFlags["name"] && !setFlags["signers"] {
+			return errors.New("--name は --signers と併せて指定してください")
+		}
+		if setFlags["signers"] && signersFile == "" {
+			return errors.New("--signers には署名者の一覧のファイルを指定してください")
+		}
+		if setFlags["name"] && signerName == "" {
+			return errors.New("--name には空でない名前を指定してください")
+		}
 		fmt.Fprintln(stderr, "検証:", input)
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
-		return runVerification(input, sigPath, expect, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], requireTimestamp, inputIsSignature, asJSON, revocations, stdout)
+		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp}
+		return runVerification(input, sigPath, signersFile, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], inputIsSignature, asJSON, revocations, opts, stdout)
 	}
 	var includedComment *string
 	if setFlags["comment"] {
@@ -206,7 +218,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, withTimestamp, tsaURL, tsaRoots, setFlags["tsa-roots"], stdin, stdout, stderr)
 }
 
-func runVerification(input, sigPath, expect, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, requireTimestamp, inputIsSignature, asJSON bool, revocationFiles []string, stdout io.Writer) error {
+func runVerification(input, sigPath, signersFile, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, inputIsSignature, asJSON bool, revocationFiles []string, opts sign.VerifyOptions, stdout io.Writer) error {
 	target := input
 	if inputIsSignature {
 		target = ""
@@ -220,35 +232,34 @@ func runVerification(input, sigPath, expect, timestampFile string, timestampFile
 	} else if sigPath == "" {
 		sigPath = input + ".tcsig"
 	}
-	roots, err := loadTSARoots(tsaRoots, tsaRootsSet)
+	var err error
+	if signersFile != "" {
+		opts.Signers, err = sign.ReadSigners(signersFile)
+		if err != nil {
+			return fmt.Errorf("署名者の一覧 %q: %w", signersFile, err)
+		}
+	}
+	opts.TSARoots, err = loadTSARoots(tsaRoots, tsaRootsSet)
 	if err != nil {
 		return err
 	}
-	var tsData []byte
 	if timestampFileSet {
-		tsData, err = readTimestampFile(timestampFile, true)
+		opts.Timestamp, err = readTimestampFile(timestampFile, true)
 	} else {
-		tsData, err = readTimestampFile(sigPath+".tst", false)
+		opts.Timestamp, err = readTimestampFile(sigPath+".tst", false)
 	}
 	if err != nil {
 		return err
 	}
-	var revocations [][]byte
 	for _, path := range revocationFiles {
 		data, err := sign.ReadRevocation(path)
 		if err != nil {
 			return fmt.Errorf("失効文書 %q: %w", path, err)
 		}
-		revocations = append(revocations, data)
+		opts.Revocations = append(opts.Revocations, data)
 	}
-	result, err := sign.VerifyFile(target, sigPath, sign.VerifyOptions{
-		Expect:           expect,
-		Now:              time.Now(),
-		Timestamp:        tsData,
-		TSARoots:         roots,
-		RequireTimestamp: requireTimestamp,
-		Revocations:      revocations,
-	})
+	opts.Now = time.Now()
+	result, err := sign.VerifyFile(target, sigPath, opts)
 	if err != nil {
 		return err
 	}

@@ -22,6 +22,7 @@ import (
 )
 
 const MaxSignatureSize = 1 << 20
+const signatureType = "tc-sign:signature"
 
 // VerifyOptions は署名検証のオプションを保持します。
 type VerifyOptions struct {
@@ -31,12 +32,15 @@ type VerifyOptions struct {
 	TSARoots         *x509.CertPool
 	RequireTimestamp bool
 	Revocations      [][]byte
+	Signers          []byte // nil は一覧の指定なし。空の一覧は誰も認めない。
+	SignerName       string
 }
 
 // 署名文書は公開情報だけを保持する。
 type Result struct {
 	Valid             bool                     `json:"valid"`
 	Signer            verificationSigner       `json:"signer"`
+	Identity          ResultIdentity           `json:"identity"`
 	SignedAt          string                   `json:"signedAt"`
 	Time              ResultTime               `json:"time"`
 	Comment           *string                  `json:"comment,omitempty"`
@@ -48,6 +52,10 @@ type Result struct {
 	RevocationNotices []ResultRevocationNotice `json:"revocationNotices"`
 
 	timestampRootsProvided bool
+}
+type ResultIdentity struct {
+	Checked bool     `json:"checked"`
+	By      []string `json:"by"`
 }
 type ResultTime struct {
 	Source    string          `json:"source"`
@@ -66,6 +74,9 @@ type verificationSigner struct {
 	Leaf      string `json:"leaf"`
 	Root      string `json:"root,omitempty"`
 	Delegated bool   `json:"delegated"`
+	Name      string `json:"name,omitempty"`
+
+	nameDID string
 }
 type verificationFile struct {
 	Name        string  `json:"name"`
@@ -141,7 +152,7 @@ func File(path string, id didkey.Identity, comment *string, delegation map[strin
 		return nil, err
 	}
 	wire := map[string]any{
-		"type": "tc-sign:signature", "v": float64(1), "fromId": id.DID,
+		"type": signatureType, "v": float64(1), "fromId": id.DID,
 		"file":     map[string]any{"name": filepath.Base(path), "size": float64(size), "sha256": digest},
 		"signedAt": FormatTime(now),
 	}
@@ -223,7 +234,7 @@ func DetectSignature(path string) (bool, error) {
 	if json.Unmarshal(value["type"], &kind) != nil {
 		return false, nil
 	}
-	return kind == "tc-sign:signature", nil
+	return kind == signatureType, nil
 }
 
 func SignatureTarget(path, name string) (string, error) {
@@ -242,7 +253,7 @@ func TimestampDigest(sigData []byte) ([32]byte, error) {
 	if jsoninput.ValidateSignature(sigData) != nil || json.Unmarshal(sigData, &wire) != nil || wire == nil {
 		return [32]byte{}, errors.New("署名ファイルの JSON が不正です")
 	}
-	if wire["type"] != "tc-sign:signature" || wire["v"] != float64(1) {
+	if wire["type"] != signatureType || wire["v"] != float64(1) {
 		return [32]byte{}, errors.New("署名ファイルの形式またはバージョンが不正です")
 	}
 	leaf, ok := wire["fromId"].(string)
@@ -293,6 +304,7 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 		initialStatus = timestamp.StatusUnverified
 	}
 	result := Result{
+		Identity: ResultIdentity{By: []string{}},
 		Time: ResultTime{
 			Source:    "self-declared",
 			Timestamp: ResultTimestamp{Status: initialStatus},
@@ -301,6 +313,13 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 		Errors:                 []string{},
 		RevocationNotices:      []ResultRevocationNotice{},
 		timestampRootsProvided: opts.TSARoots != nil,
+	}
+	if opts.SignerName != "" && opts.Signers == nil {
+		return result, errors.New("--name は --signers と併せて指定してください")
+	}
+	signers, err := parseSigners(opts.Signers)
+	if err != nil {
+		return result, err
 	}
 	var revocations []revocationDocument
 	for i, data := range opts.Revocations {
@@ -326,7 +345,8 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 	if jsoninput.ValidateSignature(data) != nil || json.Unmarshal(data, &wire) != nil || wire == nil {
 		return invalid("署名ファイルの JSON が不正です")
 	}
-	if wire["type"] != "tc-sign:signature" || wire["v"] != float64(1) {
+	kind, _ := wire["type"].(string)
+	if kind != signatureType || wire["v"] != float64(1) {
 		return invalid("署名ファイルの形式またはバージョンが不正です")
 	}
 	leaf, ok := wire["fromId"].(string)
@@ -469,6 +489,25 @@ func VerifyFile(path, sigPath string, opts VerifyOptions) (Result, error) {
 	if opts.Expect != "" && opts.Expect != result.Signer.ID && opts.Expect != leaf {
 		return invalid("期待する DID と署名者が一致しません")
 	}
+
+	// 手順 10: 一覧を判定時刻 t で照合する。
+	if opts.Signers != nil {
+		matched, periodChecked, reasons := matchSigner(signers, leaf, result.Signer.Root, kind, opts.SignerName, judgeTime)
+		if periodChecked && result.Time.Source == "self-declared" {
+			result.Notices = append(result.Notices, "署名者の一覧の有効期間は、署名者が自己申告した署名日時で判定しました")
+		}
+		if matched == nil {
+			result.Errors = append(result.Errors, reasons...)
+			return result, nil
+		}
+		result.Signer.Name = matched.name
+		result.Signer.nameDID = matched.did
+		result.Identity.By = append(result.Identity.By, "signers")
+	}
+	if opts.Expect != "" {
+		result.Identity.By = append(result.Identity.By, "expect")
+	}
+	result.Identity.Checked = len(result.Identity.By) != 0
 	result.Valid = true
 	return result, nil
 }
@@ -480,7 +519,9 @@ func PrintVerification(out io.Writer, result Result) error {
 	} else {
 		fmt.Fprintln(&text, "署名は無効です")
 	}
-	if result.Signer.ID != "" {
+	if result.Signer.Name != "" {
+		fmt.Fprintf(&text, "署名者: %s (%s) ― 署名者の一覧で確認しました\n", result.Signer.Name, result.Signer.nameDID)
+	} else if result.Signer.ID != "" {
 		fmt.Fprintf(&text, "署名者: %s\n", result.Signer.ID)
 	}
 	if result.Signer.Delegated {
@@ -524,6 +565,9 @@ func PrintVerification(out io.Writer, result Result) error {
 	}
 	for _, notice := range result.Notices {
 		fmt.Fprintf(&text, "注意: %s\n", notice)
+	}
+	if result.Valid && !result.Identity.Checked {
+		fmt.Fprintln(&text, "注意: 署名とファイルは一致していますが、署名者が誰かは確認していません(--signers か --expect で確認できます)")
 	}
 	for _, message := range result.Errors {
 		fmt.Fprintf(&text, "エラー: %s\n", message)
