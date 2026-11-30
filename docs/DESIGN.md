@@ -462,3 +462,59 @@ DID の持ち主をドメインで確かめる仕組みの案です。独自の�
 - フェーズ 2: LICENSE、CI、ビルド済みバイナリのリリース(tc-sign 自身で署名)、インストール不要の検証ページ。設計は §9
 - フェーズ 3: `sign --json`、標準入力やファイル以外への署名、人かエージェントかの区別、公開パッケージと MCP サーバー。エージェントの種別や用途の範囲を root が証明する文書を設計するときは、UCAN の Delegation 仕様の権限の表し方(対象、コマンド、ポリシーの組と、委任のたびに範囲を狭めていく考え方)を手本にする。Mist エコシステムには、同じ考え方の mistl の権限の委任(`mistl-cap-v1`: `svc` / `act` / `res`、`prf` による連鎖と範囲の縮小)があるので、形式はこれと揃える方向で検討する
 - フェーズ 4: 同じファイルへの追署名(納品者の署名と発注者の検収の署名)、署名依頼のファイル形式(Discord に依存しない)。用途は §7.5 のとおり `type` で区別する
+
+## 9. フェーズ 2(配布と、インストール不要の検証)
+
+検証する側(発注者など、非エンジニアが多い)が何もインストールせずに署名を確かめられるようにし、署名する側がビルドなしで tc-sign を入手できるようにします。§1 の互換の前提、既存の `.tcsig` の検証結果、終了コードの意味は変えません。
+
+### 9.1 LICENSE と依存のライセンス
+
+種類は利用者が決めます。依存(`go list -deps` で Windows / macOS / Linux のビルドに入るもの)はすべて、出典の表示を条件に再配布を認める許容型のライセンスです。
+
+| モジュール | ライセンス | 入る OS |
+|---|---|---|
+| `filippo.io/age` | BSD-3-Clause | すべて |
+| `filippo.io/hpke` | BSD-3-Clause | すべて |
+| `golang.org/x/crypto`、`x/sys`、`x/term` | BSD-3-Clause | すべて |
+| `github.com/zalando/go-keyring` | MIT | すべて |
+| `github.com/danieljoos/wincred` | MIT | Windows |
+| `github.com/godbus/dbus/v5` | BSD-2-Clause | Linux |
+| Go の標準ライブラリとランタイム、`wasm_exec.js` | BSD-3-Clause | すべて(検証ページを含む) |
+
+BSD と MIT は、バイナリで配布するときも著作権表示とライセンス文の同梱を求めます。リリース物と検証ページには、これらをまとめた `THIRD_PARTY_NOTICES` を同梱します。
+
+### 9.2 CI(GitHub Actions)
+
+- `push` と `pull_request` のたびに、Windows / macOS / Linux で `gofmt -l .` が空であること、`go vet ./...`、`go test ./...`、`go build ./cmd/tc-sign` を実行する(`just check` 相当に gofmt を加えたもの。`just check` にも gofmt の検査を加える)
+- ファジング(`FuzzVerify`、`FuzzParseSigners`、`FuzzParseRevocation`)は Linux だけで各 30 秒。ファジングの結果は OS に依存しない解析処理なので、3 つの OS で重ねて回すより時間を節約する
+- WASM: Linux で `GOOS=js GOARCH=wasm` のテスト(§9.4「CLI と WASM の一致の確認」)を Node で実行する
+- テストはネットワークに接続しない。モジュールと Go の取得はテストの前の手順で行う
+- 使う Action は GitHub 公式のもの(`actions/checkout`、`actions/setup-go`、`actions/setup-node`)だけにし、コミットの SHA で固定する。権限は `contents: read` だけにする
+
+### 9.3 検証の中核をファイルパスから切り離す
+
+いまの `VerifyFile(path, sigPath, opts)` は OS のファイルを直接開きます。これを、入力をすべて引数で受け取る関数 `sign.Verify` に分け、CLI と検証ページの両方がこれを呼びます。
+
+```go
+// OpenContent は対象ファイルの中身を開きます。署名ファイルの検査が通った後に 1 回だけ呼ばれます。
+// recordedName は署名ファイルに記録されたファイル名、actualName は実際のファイル名です
+// (表示と、署名時のファイル名との比較に使います)。
+type OpenContent func(recordedName string) (r io.ReadCloser, actualName string, err error)
+
+type Input struct {
+	Signature []byte        // 署名ファイルの中身(1 MiB まで)
+	Content   OpenContent   // 対象ファイル
+	Options   VerifyOptions // 時刻証明・ルート証明書・失効文書・署名者の一覧・--expect・現在時刻(既存の型のまま)
+	Progress  func(read int64) // 任意。読み込んだバイト数を通知する(検証ページの進み具合の表示用)
+}
+
+func Verify(in Input) (Result, error)
+```
+
+- 判定はすべて `sign.Verify` の中で行い、`VerifyFile` は「署名ファイルを読む → 対象ファイルを開く関数を作る → `sign.Verify` を呼ぶ」だけの薄い層にする。署名ファイルの読み込み、自動判定(`SignatureTarget`)、通常ファイルの確認(`openRegularFile`)は CLI 側に残る
+- 対象ファイルは `io.Reader` として 1 MiB ずつ読みながら SHA-256 を計算し、全体をメモリに載せない。記録されたサイズを超えた時点で読むのをやめ、「サイズが一致しない」とする(巨大なファイルを最後まで読まない)
+- 対象ファイルを開くのは、署名ファイルの形式・署名の検査が通った後にする。いまの `VerifyFile` と同じく、署名ファイルが壊れていれば対象ファイルがなくても「無効」(2)になり、エラーの優先順位も変わらない
+- ルート証明書はバイト列で受け取る `timestamp.ParseRoots(pems [][]byte)` を追加し、既存の `LoadRoots(paths)` はファイルを読んでこれを呼ぶだけにする
+- TSA への要求(`timestamp.Request`、`net/http` を使う)は `internal/tsaclient` に移す。検証の中核が `net/http` に依存しなくなり、WASM が小さくなる(試作では約 1 MB)
+- 既存のテストは変更せずに通す。`sign.Verify` 自体のテストは、メモリ上のバイト列だけで行うものを追加する
+
