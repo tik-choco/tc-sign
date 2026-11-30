@@ -166,7 +166,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `internal/keystore/password.go` | パスワード入力(sera の `readPassword` を移植) |
 | `internal/jsoninput/jsoninput.go` | 入力サイズの制限、JSON の文字・数値の検査 |
 | `internal/fileio/fileio.go` | 排他的・アトミックなファイル書き出し |
-| `internal/timestamp/` | RFC 3161 の要求の作成・送信(`request.go`)、TimeStampToken の検証(`verify.go`、CMS / TSTInfo の解析は `encoding/asn1`)、組み込みの信頼点(`roots/*.pem` を `go:embed`) |
+| `internal/timestamp/` | RFC 3161 の要求の作成・送信(`request.go`)、TimeStampToken の検証(`verify.go`、CMS / TSTInfo の解析は `encoding/asn1`)、信頼するルート証明書の読み込み(`roots.go`。組み込みのルートは持たない) |
 | `internal/sign/revocation.go` | 失効文書の作成・検証、署名への適用 |
 | `internal/sign/signers.go` | 署名者の一覧の読み込みと照合 |
 | 各パッケージの `*_test.go` | ロジックのテスト。CLI の動作を含むテストは `cmd/tc-sign` に置く |
@@ -459,6 +459,6 @@ DID の持ち主をドメインで確かめる仕組みの案です。独自の�
 
 ## 8. 今後の予定
 
-- フェーズ 2: LICENSE(種類は利用者が決める)、CI とビルド済みバイナリのリリース(tc-sign 自身で署名)、インストール不要の検証ページ(Go の検証コードを WASM にする。検証の中核はファイルパスではなくバイト列を受け取る形にする)
+- フェーズ 2: LICENSE、CI、ビルド済みバイナリのリリース(tc-sign 自身で署名)、インストール不要の検証ページ。設計は §9
 - フェーズ 3: `sign --json`、標準入力やファイル以外への署名、人かエージェントかの区別、公開パッケージと MCP サーバー。エージェントの種別や用途の範囲を root が証明する文書を設計するときは、UCAN の Delegation 仕様の権限の表し方(対象、コマンド、ポリシーの組と、委任のたびに範囲を狭めていく考え方)を手本にする。Mist エコシステムには、同じ考え方の mistl の権限の委任(`mistl-cap-v1`: `svc` / `act` / `res`、`prf` による連鎖と範囲の縮小)があるので、形式はこれと揃える方向で検討する
 - フェーズ 4: 同じファイルへの追署名(納品者の署名と発注者の検収の署名)、署名依頼のファイル形式(Discord に依存しない)。用途は §7.5 のとおり `type` で区別する
