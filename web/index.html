@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __TC_SIGN_BASE__ 'wasm-unsafe-eval'; style-src __TC_SIGN_BASE__; connect-src __TC_SIGN_BASE__; worker-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>tc-sign 署名検証</title>
   <link rel="stylesheet" href="style.css">
@@ -137,7 +137,7 @@
     <!-- 外部送信しない説明 -->
     <section class="privacy-box" aria-labelledby="privacy-heading">
       <h2 id="privacy-heading">ファイルは外部に送信しません</h2>
-      <p>このページは、選んだファイルを外部に送信しません。検証はこのブラウザの中だけで行います(Content-Security-Policy で外部への接続を禁止しています。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
+      <p>このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(__TC_SIGN_BASE_LABEL__ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
     </section>
   </main>
 

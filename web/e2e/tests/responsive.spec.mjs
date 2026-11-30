@@ -10,7 +10,7 @@ test.describe('狭い画面(iPhone 含む)の表示と操作', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     // 「ファイルを選ぶ」ボタンが表示されており、指で押せる大きさ(44px 以上)であること

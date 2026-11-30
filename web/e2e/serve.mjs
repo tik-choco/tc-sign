@@ -9,6 +9,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
 const host = '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
+const basePath = '/tc-sign/';
+let tcNoteHits = 0;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -20,36 +22,47 @@ const MIME = {
 };
 
 const server = http.createServer((req, res) => {
-  if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Method Not Allowed');
-    return;
-  }
-
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, `http://${host}:${port}`).pathname);
   } catch {
     res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Bad Request');
+    res.end('要求の URL が無効です');
     return;
   }
 
-  if (pathname === '/') {
-    pathname = '/index.html';
+  if (pathname.startsWith('/tc-note/')) {
+    tcNoteHits++;
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('通信確認用のページ');
+    return;
+  }
+  if (pathname === '/__test__/tc-note-hits' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ hits: tcNoteHits }));
+    return;
+  }
+  if (!pathname.startsWith(basePath)) {
+    res.writeHead(404).end();
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405).end();
+    return;
   }
 
-  const filePath = path.resolve(distDir, '.' + pathname);
-  if (!filePath.startsWith(distDir + path.sep) && filePath !== distDir) {
+  const relativePath = pathname.slice(basePath.length) || 'index.html';
+  const filePath = path.resolve(distDir, relativePath);
+  if (!filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
+    res.end('配信ディレクトリの外は読み込めません');
     return;
   }
 
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('ファイルが見つかりません');
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
@@ -68,5 +81,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`tc-sign static server listening at http://${host}:${port}`);
+  console.log(`検証ページを配信しています http://${host}:${port}${basePath}`);
 });

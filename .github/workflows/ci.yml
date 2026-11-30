@@ -136,6 +136,8 @@ jobs:
   e2e:
     name: e2e (Playwright)
     runs-on: ubuntu-latest
+    env:
+      PORT: 4173
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,7 +161,7 @@ jobs:
         run: go mod download
 
       - name: 検証ページをビルドする
-        run: go run ./web/build
+        run: go run ./web/build -base "http://127.0.0.1:${PORT}/tc-sign/"
 
       - name: E2E テスト用の入力ファイルを生成する
         run: go run ./web/e2e/fixtures

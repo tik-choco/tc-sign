@@ -258,7 +258,7 @@ mistl key import .\mistl-backup.json
 
 ## 検証ページ
 
-何もインストールせずにブラウザだけで `.tcsig` を検証できる静的ページを用意しています。Go の検証コード(`sign.Verify`)をそのまま WebAssembly(`tc-sign.wasm`)にビルドしてブラウザ内の Web Worker で動かします。
+何もインストールせずにブラウザだけで `.tcsig` を検証できる静的ページを用意しています。Go の検証コード(`sign.Verify`)をそのまま WebAssembly(`tc-sign.wasm`)にビルドしてブラウザ内の Web Worker で動かします。公開先は [GitHub Pages の検証ページ](https://tik-choco.github.io/tc-sign/) です。
 
 ### 使い方
 
@@ -274,17 +274,37 @@ mistl key import .\mistl-backup.json
 
 ### ファイルを外部に送信しない仕組みとオフライン検証
 
-- 選んだファイルは外部に送信しません。HTML の `<meta http-equiv="Content-Security-Policy">` で外部への接続を禁止しており(`default-src 'none'`、`connect-src 'self'`、`worker-src blob:` など)、検証用の Worker も `blob:` URL から起動してページの CSP を引き継ぎます。
+- 選んだファイルは外部に送信しません。HTML の `<meta http-equiv="Content-Security-Policy">` で読み込みと接続の許可先を `https://tik-choco.github.io/tc-sign/` の下に絞ります。検証用の Worker は `blob:` URL から起動してページの CSP を引き継ぎます。
 - ページ本体と Worker の両方から外部への接続(`fetch`・`XMLHttpRequest`・WebSocket)が遮断されることは、Chromium(Chrome・Edge)・Firefox・WebKit(Safari)で自動テスト(Playwright)により確かめています。
+- 同じオリジンの別パスに対する `fetch` と `XMLHttpRequest` も、ページと Worker の両方で遮断されることを自動テストで確かめています。
 - ページの読み込みが終わった後は、インターネットの接続を切ってもそのまま検証できます。
 
 ### 手元でのビルドと確認
 
 ```sh
-go run ./web/build
+go run ./web/build -base http://127.0.0.1:4173/tc-sign/
+node web/e2e/serve.mjs
 ```
 
-`just web` でも同じコマンドを実行できます。`web/dist/` にページ一式、`tc-sign.wasm`、`wasm_exec.js`、`LICENSE`、`THIRD_PARTY_NOTICES` が出力されます。ローカルで確認する場合は、`web/dist/` を任意の静的サーバーで配信してブラウザで開きます(例: `node web/e2e/serve.mjs` で `http://127.0.0.1:4173` に配信されます)。
+ブラウザで `http://127.0.0.1:4173/tc-sign/` を開きます。ポートを変える場合は、サーバーの `PORT` とビルドの `-base` のポートをそろえてください。`-base` を省略した `go run ./web/build` と `just web` は、GitHub Pages 向けにビルドします。出力先は `web/dist/` です。
+
+### 配信ファイルの照合
+
+8 ファイルの SHA-256 は [配信中の web-SHA256SUMS](https://tik-choco.github.io/tc-sign/web-SHA256SUMS) で確認できます。まとめて照合するには、`curl` で配信ファイルを取得し、`sha256sum -c` を実行します。
+
+```sh
+(
+  set -e
+  cd "$(mktemp -d)"
+  base=https://tik-choco.github.io/tc-sign/
+  for file in index.html app.js worker.js style.css tc-sign.wasm wasm_exec.js LICENSE THIRD_PARTY_NOTICES web-SHA256SUMS; do
+    curl --fail --silent --show-error --remote-name "$base$file"
+  done
+  sha256sum -c web-SHA256SUMS
+)
+```
+
+GitHub Actions の成果物 `web-SHA256SUMS` でも同じ方法で照合できます。公開後にブラウザで遮断と検証の動作を確かめる手順は [E2E テストの手順](web/e2e/README.md) にあります。
 
 ## 開発時の検証
 

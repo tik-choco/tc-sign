@@ -10,7 +10,7 @@ test.describe('大きなファイルの検証と画面の応答性', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     await page.setInputFiles('#file-input', [

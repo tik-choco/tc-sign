@@ -3,323 +3,170 @@ import { installNetworkGuard, waitForReady } from './helpers.mjs';
 
 const PROBE_HTTP_URL = 'https://example.invalid/tc-sign-csp-probe';
 const PROBE_WS_URL = 'wss://example.invalid/tc-sign-csp-probe-ws';
+const published = Boolean(process.env.TC_SIGN_E2E_BASE_URL);
 
-// Worker 内で実行する外部通信プローブ関数(blob: Worker と実際のページ Worker の両方で使う)
-const WORKER_PROBE_SNIPPET = `
-self.addEventListener('message', async (ev) => {
-  if (!ev.data || ev.data.type !== '__csp_probe') return;
-  const httpUrl = ev.data.httpUrl;
-  const wsUrl = ev.data.wsUrl;
-  const violations = [];
-  const onViolation = (e) => {
-    violations.push({
-      violatedDirective: e.violatedDirective || '',
-      effectiveDirective: e.effectiveDirective || '',
-      blockedURI: e.blockedURI || '',
-    });
-  };
-  self.addEventListener('securitypolicyviolation', onViolation);
-
-  const probeFetch = async () => {
-    try {
-      const res = await fetch(httpUrl);
-      return { blocked: false, status: res.status };
-    } catch (err) {
-      return { blocked: true, name: err?.name || typeof err, message: String(err?.message || err) };
-    }
-  };
-
-  const probeXHR = () => new Promise((resolve) => {
-    try {
-      const xhr = new XMLHttpRequest();
-      xhr.open('GET', httpUrl, true);
-      xhr.onload = () => resolve({ blocked: false, status: xhr.status });
-      xhr.onerror = () => resolve({ blocked: true, name: 'XHRError', message: 'error event' });
-      xhr.onabort = () => resolve({ blocked: true, name: 'XHRAbort', message: 'abort event' });
-      xhr.send();
-    } catch (err) {
-      resolve({ blocked: true, name: err?.name || typeof err, message: String(err?.message || err) });
-    }
-  });
-
-  const probeWS = () => new Promise((resolve) => {
-    let settled = false;
-    const finish = (v) => {
-      if (!settled) {
-        settled = true;
-        resolve(v);
+// 同じ関数をページ、テスト用 Worker、実際の検証用 Worker で実行する。
+async function probeConnections({ httpUrl, wsUrl }) {
+  const target = globalThis.document ?? globalThis;
+  const thrown = (err) => ({ blocked: true, name: err.name, message: err.message });
+  const probes = {
+    fetch: async () => {
+      try {
+        const response = await fetch(httpUrl);
+        return { blocked: false, status: response.status };
+      } catch (err) {
+        return thrown(err);
       }
-    };
-    try {
-      const ws = new WebSocket(wsUrl);
-      const timer = setTimeout(() => {
-        try { ws.close(); } catch (_) {}
-        finish({ blocked: true, name: 'WSTimeout', message: 'did not open' });
-      }, 2000);
-      ws.onopen = () => {
-        clearTimeout(timer);
-        try { ws.close(); } catch (_) {}
-        finish({ blocked: false, message: 'opened' });
-      };
-      ws.onerror = () => {
-        clearTimeout(timer);
-        finish({ blocked: true, name: 'WSError', message: 'error event' });
-      };
-      ws.onclose = (e) => {
-        clearTimeout(timer);
-        finish({ blocked: true, name: 'WSClose', message: 'code=' + e.code });
-      };
-    } catch (err) {
-      finish({ blocked: true, name: err?.name || typeof err, message: String(err?.message || err) });
-    }
-  });
+    },
+    xhr: () => new Promise((resolve) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', httpUrl);
+        xhr.onload = () => resolve({ blocked: false, status: xhr.status });
+        xhr.onerror = () => resolve({ blocked: true, name: 'XHRError', message: 'error イベント' });
+        xhr.onabort = () => resolve({ blocked: true, name: 'XHRAbort', message: 'abort イベント' });
+        xhr.send();
+      } catch (err) {
+        resolve(thrown(err));
+      }
+    }),
+  };
+  if (wsUrl) {
+    probes.ws = () => new Promise((resolve) => {
+      try {
+        const ws = new WebSocket(wsUrl);
+        const timer = setTimeout(() => {
+          resolve({ blocked: true, name: 'WSTimeout', message: '接続が開きませんでした' });
+          ws.close();
+        }, 2000);
+        const finish = (result) => {
+          clearTimeout(timer);
+          resolve(result);
+        };
+        ws.onopen = () => {
+          finish({ blocked: false });
+          ws.close();
+        };
+        ws.onerror = () => finish({ blocked: true, name: 'WSError', message: 'error イベント' });
+        ws.onclose = (event) => finish({ blocked: true, name: 'WSClose', code: event.code });
+      } catch (err) {
+        resolve(thrown(err));
+      }
+    });
+  }
 
-  const fetchResult = await probeFetch();
-  const xhrResult = await probeXHR();
-  const wsResult = await probeWS();
-  await new Promise((r) => setTimeout(r, 150));
-  self.removeEventListener('securitypolicyviolation', onViolation);
+  const report = {};
+  for (const [name, probe] of Object.entries(probes)) {
+    const url = new URL(name === 'ws' ? wsUrl : httpUrl);
+    const violations = [];
+    let onViolation;
+    const violation = new Promise((resolve) => {
+      onViolation = (event) => {
+        if (event.effectiveDirective === 'connect-src' &&
+            [url.href, url.origin, url.origin + '/'].includes(event.blockedURI)) {
+          violations.push({ directive: event.effectiveDirective, url: event.blockedURI });
+          resolve();
+        }
+      };
+      target.addEventListener('securitypolicyviolation', onViolation);
+    });
+    const result = await probe();
+    let timer;
+    await Promise.race([violation, new Promise((resolve) => { timer = setTimeout(resolve, 1000); })]);
+    clearTimeout(timer);
+    target.removeEventListener('securitypolicyviolation', onViolation);
+    report[name] = { ...result, violations };
+  }
+  return report;
+}
 
-  self.postMessage({
-    type: '__csp_probe_result',
-    fetch: fetchResult,
-    xhr: xhrResult,
-    ws: wsResult,
-    violations,
-  });
+const workerProbe = `
+self.addEventListener('message', async (event) => {
+  if (event.data?.type !== '__csp_probe') return;
+  const report = await (${probeConnections.toString()})(event.data.urls);
+  self.postMessage({ type: '__csp_probe_result', report });
 });
 `;
 
-test.describe('CSP による外部接続の遮断', () => {
-  test('ページ・blob: Worker・実際のページ Worker の外部 fetch / XHR / WebSocket を遮断する', async ({
-    page,
-    context,
-    baseURL,
-  }, testInfo) => {
-    const { externalRequests } = await installNetworkGuard(context, baseURL);
+async function probeWorker({ urls, snippet }) {
+  const url = snippet ? URL.createObjectURL(new Blob([snippet], { type: 'text/javascript' })) : null;
+  const worker = url ? new Worker(url) : window.__capturedWorkers[0];
+  if (!worker) throw new Error('実際の検証用 Worker が見つかりません');
 
-    // 実際のページ Worker のインスタンス参照をテスト側だけで記録し、
-    // 同じオリジンの worker.js にプローブ用メッセージハンドラを追記して実 Worker の CSP を調べる。
-    await page.addInitScript(() => {
-      const OrigWorker = window.Worker;
-      window.__capturedWorkers = [];
-      window.Worker = function (...args) {
-        const w = new OrigWorker(...args);
-        window.__capturedWorkers.push(w);
-        return w;
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Worker の通信確認が時間内に終わりませんでした')), 10_000);
+      const onMessage = (event) => {
+        if (event.data?.type !== '__csp_probe_result') return;
+        clearTimeout(timer);
+        worker.removeEventListener('message', onMessage);
+        resolve(event.data.report);
       };
-      window.Worker.prototype = OrigWorker.prototype;
+      worker.addEventListener('message', onMessage);
+      worker.postMessage({ type: '__csp_probe', urls });
     });
-
-    await page.route('**/worker.js', async (route) => {
-      const resp = await route.fetch();
-      const body = await resp.text();
-      await route.fulfill({
-        status: resp.status(),
-        headers: resp.headers(),
-        body: body + '\n;\n' + WORKER_PROBE_SNIPPET,
-      });
-    });
-
-    await page.goto('/');
-    await waitForReady(page);
-
-    // 1. ページ本体からの外部接続テスト
-    const pageReport = await page.evaluate(
-      async ({ httpUrl, wsUrl }) => {
-        const violations = [];
-        const onViolation = (e) => {
-          violations.push({
-            violatedDirective: e.violatedDirective || '',
-            effectiveDirective: e.effectiveDirective || '',
-            blockedURI: e.blockedURI || '',
-          });
-        };
-        document.addEventListener('securitypolicyviolation', onViolation);
-
-        const fetchResult = await (async () => {
-          try {
-            const res = await fetch(httpUrl);
-            return { blocked: false, status: res.status };
-          } catch (err) {
-            return {
-              blocked: true,
-              name: err?.name || typeof err,
-              message: String(err?.message || err),
-            };
-          }
-        })();
-
-        const xhrResult = await new Promise((resolve) => {
-          try {
-            const xhr = new XMLHttpRequest();
-            xhr.open('GET', httpUrl, true);
-            xhr.onload = () => resolve({ blocked: false, status: xhr.status });
-            xhr.onerror = () =>
-              resolve({ blocked: true, name: 'XHRError', message: 'error event' });
-            xhr.onabort = () =>
-              resolve({ blocked: true, name: 'XHRAbort', message: 'abort event' });
-            xhr.send();
-          } catch (err) {
-            resolve({
-              blocked: true,
-              name: err?.name || typeof err,
-              message: String(err?.message || err),
-            });
-          }
-        });
-
-        const wsResult = await new Promise((resolve) => {
-          let settled = false;
-          const finish = (v) => {
-            if (!settled) {
-              settled = true;
-              resolve(v);
-            }
-          };
-          try {
-            const ws = new WebSocket(wsUrl);
-            const timer = setTimeout(() => {
-              try {
-                ws.close();
-              } catch (_) {}
-              finish({ blocked: true, name: 'WSTimeout', message: 'did not open' });
-            }, 2000);
-            ws.onopen = () => {
-              clearTimeout(timer);
-              try {
-                ws.close();
-              } catch (_) {}
-              finish({ blocked: false, message: 'opened' });
-            };
-            ws.onerror = () => {
-              clearTimeout(timer);
-              finish({ blocked: true, name: 'WSError', message: 'error event' });
-            };
-            ws.onclose = (e) => {
-              clearTimeout(timer);
-              finish({ blocked: true, name: 'WSClose', message: 'code=' + e.code });
-            };
-          } catch (err) {
-            finish({
-              blocked: true,
-              name: err?.name || typeof err,
-              message: String(err?.message || err),
-            });
-          }
-        });
-
-        await new Promise((r) => setTimeout(r, 150));
-        document.removeEventListener('securitypolicyviolation', onViolation);
-        return { fetch: fetchResult, xhr: xhrResult, ws: wsResult, violations };
-      },
-      { httpUrl: PROBE_HTTP_URL, wsUrl: PROBE_WS_URL }
-    );
-
-    // 2. ページと同じ方法(blob: URL)で新しく作った Worker からの外部接続テスト
-    const blobWorkerReport = await page.evaluate(
-      async ({ snippet, httpUrl, wsUrl }) => {
-        const docViolations = [];
-        const onDocViolation = (e) => {
-          docViolations.push({
-            violatedDirective: e.violatedDirective || '',
-            effectiveDirective: e.effectiveDirective || '',
-            blockedURI: e.blockedURI || '',
-          });
-        };
-        document.addEventListener('securitypolicyviolation', onDocViolation);
-
-        const blob = new Blob([snippet], { type: 'text/javascript' });
-        const url = URL.createObjectURL(blob);
-        const w = new Worker(url);
-        const result = await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('blob worker probe timeout')), 10_000);
-          w.addEventListener('message', (ev) => {
-            if (ev.data && ev.data.type === '__csp_probe_result') {
-              clearTimeout(timer);
-              resolve(ev.data);
-            }
-          });
-          w.addEventListener('error', (err) => {
-            clearTimeout(timer);
-            reject(new Error('blob worker error: ' + err.message));
-          });
-          w.postMessage({ type: '__csp_probe', httpUrl, wsUrl });
-        });
-        w.terminate();
-        URL.revokeObjectURL(url);
-        await new Promise((r) => setTimeout(r, 100));
-        document.removeEventListener('securitypolicyviolation', onDocViolation);
-        return { ...result, docViolations };
-      },
-      { snippet: WORKER_PROBE_SNIPPET, httpUrl: PROBE_HTTP_URL, wsUrl: PROBE_WS_URL }
-    );
-
-    // 3. 実際のページが起動した WASM Worker からの外部接続テスト
-    const actualWorkerReport = await page.evaluate(
-      async ({ httpUrl, wsUrl }) => {
-        const docViolations = [];
-        const onDocViolation = (e) => {
-          docViolations.push({
-            violatedDirective: e.violatedDirective || '',
-            effectiveDirective: e.effectiveDirective || '',
-            blockedURI: e.blockedURI || '',
-          });
-        };
-        document.addEventListener('securitypolicyviolation', onDocViolation);
-
-        const workers = window.__capturedWorkers || [];
-        if (workers.length === 0) {
-          throw new Error('実際のページ Worker が見つかりません');
-        }
-        const actual = workers[0];
-        const result = await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('actual worker probe timeout')), 10_000);
-          const onMsg = (ev) => {
-            if (ev.data && ev.data.type === '__csp_probe_result') {
-              clearTimeout(timer);
-              actual.removeEventListener('message', onMsg);
-              resolve(ev.data);
-            }
-          };
-          actual.addEventListener('message', onMsg);
-          actual.postMessage({ type: '__csp_probe', httpUrl, wsUrl });
-        });
-        await new Promise((r) => setTimeout(r, 100));
-        document.removeEventListener('securitypolicyviolation', onDocViolation);
-        return { ...result, docViolations };
-      },
-      { httpUrl: PROBE_HTTP_URL, wsUrl: PROBE_WS_URL }
-    );
-
-    const summary = {
-      project: testInfo.project.name,
-      page: pageReport,
-      blobWorker: blobWorkerReport,
-      actualWorker: actualWorkerReport,
-      externalRequests,
-    };
-    console.log('[CSP_REPORT]', JSON.stringify(summary));
-
-    // すべて失敗して遮断され、connect-src の CSP 違反が記録されていること
-    for (const [label, rep] of [
-      ['page', pageReport],
-      ['blobWorker', blobWorkerReport],
-      ['actualWorker', actualWorkerReport],
-    ]) {
-      expect(rep.fetch.blocked, `${label} fetch`).toBe(true);
-      expect(rep.xhr.blocked, `${label} xhr`).toBe(true);
-      expect(rep.ws.blocked, `${label} ws`).toBe(true);
-      const connectViolations = rep.violations.filter(
-        (v) => v.effectiveDirective === 'connect-src' || v.violatedDirective.startsWith('connect-src')
-      );
-      expect(
-        connectViolations.length,
-        `${label} の connect-src 違反が 3 件(fetch/XHR/WS)記録されること`
-      ).toBeGreaterThanOrEqual(3);
+  } finally {
+    if (url) {
+      worker.terminate();
+      URL.revokeObjectURL(url);
     }
+  }
+}
 
-    // 外部への要求が 1 件もブラウザの外に出ていないこと
-    expect(externalRequests, '外部へのリクエストは 0 件であること').toEqual([]);
-  });
+test.describe('CSP による接続の遮断', () => {
+  for (const sibling of [false, true]) {
+    const label = sibling ? '同じオリジンの別パスへの fetch / XHR' : '外部への fetch / XHR / WebSocket';
+    test(`ページ・blob: Worker・実際の検証用 Worker の${label}を遮断する`, async ({
+      page, context, baseURL, request,
+    }, testInfo) => {
+      const { externalRequests } = await installNetworkGuard(context, baseURL, { observeTcNote: sibling, workerProbe });
+      const urls = sibling
+        ? { httpUrl: new URL(published ? '/tc-note/' : '/tc-note/probe', baseURL).href }
+        : { httpUrl: PROBE_HTTP_URL, wsUrl: PROBE_WS_URL };
+
+      // 実際の検証用 Worker にだけ送るため、生成されたインスタンスをテスト側で記録する。
+      await page.addInitScript(() => {
+        const Worker = window.Worker;
+        window.__capturedWorkers = [];
+        window.Worker = class extends Worker {
+          constructor(...args) {
+            super(...args);
+            window.__capturedWorkers.push(this);
+          }
+        };
+      });
+      await page.goto(baseURL);
+      await waitForReady(page);
+
+      const reports = {
+        page: await page.evaluate(probeConnections, urls),
+        blobWorker: await page.evaluate(probeWorker, { urls, snippet: workerProbe }),
+        actualWorker: await page.evaluate(probeWorker, { urls }),
+      };
+      let tcNoteHits;
+      if (sibling && !published) {
+        const response = await request.get(new URL('/__test__/tc-note-hits', baseURL).href, { maxRedirects: 0 });
+        expect(response.ok()).toBe(true);
+        ({ hits: tcNoteHits } = await response.json());
+      }
+      console.log('[CSP_REPORT]', JSON.stringify({
+        project: testInfo.project.name, ...urls, ...reports, externalRequests, tcNoteHits,
+      }));
+
+      for (const [source, report] of Object.entries(reports)) {
+        for (const [method, result] of Object.entries(report)) {
+          expect.soft(result.blocked, `${source} の ${method} が遮断されること`).toBe(true);
+          if (sibling) {
+            expect.soft(result.violations, `${source} の ${method} が別パスの connect-src 違反になること`)
+              .toContainEqual({ directive: 'connect-src', url: urls.httpUrl });
+          } else {
+            expect.soft(result.violations.length, `${source} の ${method} が connect-src 違反になること`)
+              .toBeGreaterThan(0);
+          }
+        }
+      }
+      if (sibling && !published) expect.soft(tcNoteHits, '/tc-note/ への到達件数').toBe(0);
+      expect(externalRequests, '配信範囲外への通信がブラウザから出ないこと').toEqual([]);
+    });
+  }
 });

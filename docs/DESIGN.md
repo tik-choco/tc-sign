@@ -555,6 +555,7 @@ func Verify(in Input) (Result, error)
 | `internal/sign/explain.go` | 検証ページの総合結果と表示文言を `Result` から組み立てる(Go のテストで文言を確かめられるようにするため。CLI の表示は変えない) |
 | `web/index.html`、`web/app.js`、`web/worker.js`、`web/style.css` | 検証ページ。外部のスクリプト、フォント、画像、解析ツールは読み込まない |
 | `web/e2e/` | Playwright のテスト(§9.4「テスト」) |
+| `.github/workflows/pages.yml` | main への push で、検証ページをビルドして GitHub Pages(`https://tik-choco.github.io/tc-sign/`)に公開する。公開物の SHA-256 の一覧(`web-SHA256SUMS`)を成果物にも残す。権限は、ビルドが `contents: read`、公開が `pages: write` と `id-token: write` だけ |
 
 `just web` で `web/dist/` に、ページ一式・`tc-sign.wasm`・ビルドに使った Go の `wasm_exec.js`・`LICENSE`・`THIRD_PARTY_NOTICES` をまとめる(`web/dist/` はコミットしない)。
 
@@ -569,32 +570,42 @@ func Verify(in Input) (Result, error)
 
 #### 外部に送信しない仕組み
 
-CSP は `default-src 'none'` から始め、必要なものだけを許可する。GitHub Pages では HTTP ヘッダーを設定できないので `<meta http-equiv="Content-Security-Policy">` で指定する。
+CSP は `default-src 'none'` から始め、必要なものだけを許可する。GitHub Pages では HTTP ヘッダーを設定できないので `<meta http-equiv="Content-Security-Policy">` で指定する。公開先は `https://tik-choco.github.io/tc-sign/` で、tik-choco の他のアプリ(`/tc-note/` など)と**同じオリジン**になるため、読み込みと通信の許可は `'self'`(オリジン全体)ではなく、検証ページのパスだけに絞る。パスはビルド時に埋め込む(`go run ./web/build -base <URL>`。既定は `https://tik-choco.github.io/tc-sign/`。手元のテストでは `http://127.0.0.1:<port>/tc-sign/`)。公開するページの CSP の全文:
 
 ```
-default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'
+default-src 'none'; script-src https://tik-choco.github.io/tc-sign/ 'wasm-unsafe-eval'; style-src https://tik-choco.github.io/tc-sign/; connect-src https://tik-choco.github.io/tc-sign/; worker-src blob:; base-uri 'none'; form-action 'none'
 ```
 
 | 指示 | 理由 |
 |---|---|
 | `default-src 'none'` | 指示を書かなかった種類(画像・フォント・フレーム・メディア・manifest など)はすべて禁止する。画像・フォント・フレームは使わない(印は文字と CSS で描く) |
-| `script-src 'self'` | ページ自身の `app.js` を読み込むため。インラインのスクリプトと `eval` は許可しない |
+| `script-src https://tik-choco.github.io/tc-sign/` | 検証ページ自身の `app.js` を読み込むため。同じオリジンの他のアプリのスクリプトは読み込めない。インラインのスクリプトと `eval` は許可しない |
 | `script-src 'wasm-unsafe-eval'` | WebAssembly のコンパイルと実体化に必要。JavaScript の `eval` は許可しない |
-| `style-src 'self'` | ページ自身の `style.css` のため。インラインの style は使わない |
-| `connect-src 'self'` | ページが同じサイトから `tc-sign.wasm`・`wasm_exec.js`・`worker.js` を取得するためだけに必要。外部のサイトへの `fetch`、`XMLHttpRequest`、WebSocket、`sendBeacon` はブラウザが止める |
+| `style-src https://tik-choco.github.io/tc-sign/` | 検証ページ自身の `style.css` のため。インラインの style は使わない |
+| `connect-src https://tik-choco.github.io/tc-sign/` | ページが `tc-sign.wasm`・`wasm_exec.js`・`worker.js` を取得するためだけに必要。外部のサイトへの通信に加えて、**同じオリジンの別のパス(他のアプリ)への通信も止まる** |
 | `worker-src blob:` | `blob:` の URL から Worker を起動するため(ページの CSP を Worker に引き継がせる方法。上記) |
 | `base-uri 'none'` | `<base>` で相対 URL の向き先を変えられないようにする |
 | `form-action 'none'` | フォームの送信先を禁止する(ページにフォームは置かない) |
 
+- パスで絞った許可は、ブラウザがリダイレクトを追った後はパスを見なくなる(CSP の仕様)。`/tc-sign/` の下から同じオリジンの別のパスへリダイレクトする要求があれば、その先へは届いてしまう。GitHub Pages が `/tc-sign/` の下で行うリダイレクトは、末尾の `/` を補うもの(同じパスの下)だけなので、許容する
 - ページ内に外部へのリンクとフォームを置かない。説明に必要な URL(リポジトリなど)は、リンクにせず文字として表示する。`<meta name="referrer" content="no-referrer">` も付ける
 - 表示はすべて `textContent` で行い、`innerHTML` は使わない(ファイル名やコメントなど、受け取った文字列を HTML として解釈しない)
-- `frame-ancestors` は `<meta>` では指定できない(ほかのサイトの枠の中に表示されることは防げない)。ページは入力を受け取るだけで、ほかのサイトに何かを送る操作を持たないので、許容する
-- `connect-src` を `'none'` にする案(WASM を base64 にしてスクリプトとして読み込む)は採らない。gzip での大きさが約 35% 増え(試作で 2.1 MB → 2.85 MB)、許可が残る `'self'` は、そもそもページのコードを配信しているサイトなので、許可しても信頼する相手は増えないため
-- 「外部に送信しません」と言い切るのは、下の自動テストで遮断を確かめたブラウザ(Chromium 系の Chrome・Edge、Firefox、Safari を含む WebKit)だけにする。ページには次のように表示する
+- `connect-src` を `'none'` にする案(WASM を base64 にしてスクリプトとして読み込む)は採らない。gzip での大きさが約 35% 増え(試作で 2.1 MB → 2.85 MB)、許可が残るのは検証ページ自身のパスだけなので、許可しても信頼する相手は増えないため
+- 「外部に送信しません」と言い切るのは、下の自動テストで遮断(外部のサイトと、同じオリジンの別のパスの両方)を確かめたブラウザ(Chromium 系の Chrome・Edge、Firefox、Safari を含む WebKit)だけにする。ページには次のように表示する
 
-  > このページは、選んだファイルを外部に送信しません。検証はこのブラウザの中だけで行います(Content-Security-Policy で外部への接続を禁止しています。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。
+  > このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(tik-choco.github.io/tc-sign/ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。
 
   README にも、読み込み後は通信を切っても検証できることを書く
+- 配信中のページが、リポジトリのコードからビルドしたものと同じかを確かめられるよう、ビルドのたびに公開物の SHA-256 の一覧(`web-SHA256SUMS`)を作り、公開物と GitHub Actions の成果物に置く。リリースにも同じ一覧を載せる(§9.5)
+
+#### 同じオリジンを共有することの危険と緩和策
+
+`tik-choco.github.io` の下のアプリはすべて同じオリジンなので、ブラウザから見ると同じサイトです。他のアプリに問題(改ざんや脆弱性)があったときに、検証ページが影響を受けないよう、次のようにします。
+
+- **共有される保存領域を使わない:** `localStorage`・`sessionStorage`・`IndexedDB`・Cookie・Service Worker・Cache Storage は同じオリジンの他のアプリと共有されるので、検証ページは使わない。ページのコードにこれらの API が現れないことを Go のテストで、検証の後にどれも空であることを Playwright で、3 つのブラウザで確かめる。他のアプリが登録した Service Worker が検証ページの要求を横取りする危険は、Service Worker の登録範囲がそのアプリのパスに限られる(既定ではスクリプトのあるパスの下)ので、通常は及ばない
+- **読み込みと通信をパスで絞る:** 上の CSP のとおり。同じオリジンの別のパスへの通信が止まることを自動テストで確かめる
+- **残る危険(対策は実装しない):** 同じオリジンの他のアプリのページは、検証ページを別のウィンドウ(`window.open`)や枠(`<iframe>`)で開き、同じオリジンなので、その中身(表示している結果や、選ばれたファイルの内容を扱う JavaScript の状態)を読み書きできる。枠の中に表示されることを禁じる `frame-ancestors` は `<meta>` の CSP では指定できず、GitHub Pages では HTTP ヘッダーも付けられないので、この危険は防げない。利用者が、他のアプリから開かれた検証ページではなく、URL を直接開いて使う限りは影響しない
+- **解消する方法:** 検証ページを専用のオリジン(例えば専用のサブドメインの独自ドメインや、専用の GitHub の組織のページ)に移せば、他のアプリとオリジンが分かれ、保存領域の共有とウィンドウ・枠からの操作の危険はどちらもなくなる。HTTP ヘッダーを付けられる配信先なら、`frame-ancestors 'none'` と、ほかのウィンドウとの関係を切る `Cross-Origin-Opener-Policy: same-origin` も指定できる
 
 #### 入力と照合
 
@@ -656,7 +667,7 @@ default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; conn
 
 #### 公開
 
-GitHub Pages を想定する。公開の設定(リポジトリの Pages の有効化、公開元のブランチか Actions か、独自ドメインの有無)は、実装の後に利用者に確かめてから行う。
+GitHub Pages の `https://tik-choco.github.io/tc-sign/` で公開する(tik-choco の他のアプリと同じ形。独自ドメインは使わない)。公開元は GitHub Actions(`.github/workflows/pages.yml`)で、`web/dist` はコミットしない。
 
 ### 9.5 ビルド済みバイナリのリリース(概要)
 

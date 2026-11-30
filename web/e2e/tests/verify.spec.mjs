@@ -12,7 +12,7 @@ test.describe('検証フローとオフライン動作', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     // 1. 署名者が未確認(照合欄が空)
@@ -65,6 +65,22 @@ test.describe('検証フローとオフライン動作', () => {
     await expect(resultSection).toHaveAttribute('data-status', 'error');
     await expect(page.locator('#result-headline')).toContainText('? 確認を始められませんでした');
 
+    const storage = await page.evaluate(async () => ({
+      local: localStorage.length,
+      session: sessionStorage.length,
+      cookie: document.cookie,
+      databases: typeof globalThis.indexedDB?.databases === 'function' ? (await indexedDB.databases()).length : null,
+      serviceWorkers: typeof navigator.serviceWorker?.getRegistrations === 'function'
+        ? (await navigator.serviceWorker.getRegistrations()).length
+        : null,
+      caches: (await caches.keys()).length,
+    }));
+    expect(storage).toEqual({
+      local: 0, session: 0, cookie: '', caches: 0,
+      databases: storage.databases === null ? null : 0,
+      serviceWorkers: storage.serviceWorkers === null ? null : 0,
+    });
+    expect(await context.storageState({ indexedDB: true })).toEqual({ cookies: [], origins: [] });
     expect(externalRequests).toEqual([]);
   });
 
@@ -76,7 +92,7 @@ test.describe('検証フローとオフライン動作', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     await page.setInputFiles('#file-input', [
@@ -114,7 +130,7 @@ test.describe('検証フローとオフライン動作', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     // 通信を完全に切る
@@ -147,7 +163,7 @@ test.describe('日時ごとの夏時間表示', () => {
     const { externalRequests } = await installNetworkGuard(context, baseURL);
     const { meta, pathOf } = loadFixtures();
 
-    await page.goto('/');
+    await page.goto(baseURL);
     await waitForReady(page);
 
     await page.setInputFiles('#file-input', [

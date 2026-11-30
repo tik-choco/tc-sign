@@ -1,10 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env.PORT || 4173);
-const BASE_URL = `http://127.0.0.1:${PORT}`;
+const publishedBase = process.env.TC_SIGN_E2E_BASE_URL;
+const baseURL = publishedBase || `http://127.0.0.1:${PORT}/tc-sign/`;
+const base = new URL(baseURL);
+if (!base.pathname.endsWith('/') || base.search || base.hash || base.username || base.password ||
+    (base.protocol !== 'https:' && !(base.protocol === 'http:' && base.hostname === '127.0.0.1'))) {
+  throw new Error('テスト対象のベース URL は末尾が / の HTTPS または 127.0.0.1 の HTTP URL にしてください。');
+}
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: publishedBase ? /(?:csp|verify)\.spec\.mjs$/ : undefined,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
@@ -18,12 +25,13 @@ export default defineConfig({
     ['html', { outputFolder: 'playwright-report', open: 'never' }],
   ],
   use: {
-    baseURL: BASE_URL,
+    baseURL: base.href,
+    serviceWorkers: publishedBase ? 'block' : 'allow',
     trace: 'retain-on-failure',
   },
-  webServer: {
+  webServer: publishedBase ? undefined : {
     command: 'node serve.mjs',
-    url: BASE_URL,
+    url: base.href,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },
