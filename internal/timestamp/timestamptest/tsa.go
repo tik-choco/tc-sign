@@ -128,6 +128,7 @@ type TSA struct {
 	TSACert          *x509.Certificate
 	tsaKey           crypto.Signer
 	keyType          KeyType
+	deterministic    bool // only for the public, reproducible vector TSA
 }
 
 func NewTSA(opts TSAOptions) (*TSA, error) {
@@ -539,7 +540,13 @@ func (t *TSA) signCMS(hashFunc crypto.Hash, digestOID asn1.ObjectIdentifier, dat
 		h := hashFunc.New()
 		h.Write(data)
 		sum := h.Sum(nil)
-		sig, err := ecdsa.SignASN1(rand.Reader, key, sum)
+		var sig []byte
+		var err error
+		if t.deterministic {
+			sig, err = key.Sign(nil, sum, hashFunc) // RFC 6979
+		} else {
+			sig, err = ecdsa.SignASN1(rand.Reader, key, sum)
+		}
 		if err != nil {
 			return nil, nil, err
 		}

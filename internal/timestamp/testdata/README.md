@@ -2,7 +2,7 @@
 
 実在の公開タイムスタンプ局(TSA)が発行した RFC 3161 のトークンです。テストはこのファイルだけを使い、ネットワークに接続しません。
 
-- `fixture.txt`: テスト用の一時鍵(破棄済み)で署名したファイル。署名ファイルは `timestamptest.FixtureSignature()` が返す(DID の文字列が秘密情報の検査で誤判定されるため、ファイルではなくコードに置いている)
+- `fixture.txt`: テスト用の一時鍵(破棄済み)で署名したファイル。署名ファイルは従来どおり `timestamptest.FixtureSignature()` が返す(DID の誤検知を避けるためコードに保持していた)。共通ベクタの [`verify.json`](../../../testdata/vectors/verify.json) の `real-timestamp` にも同じ内容を収録している
 - 対象ハッシュ(署名ファイルを安定文字列化した UTF-8 の SHA-256): `9689fe51eb39a4284ddbc38297cebed783b07fdd1d25d1d655d10fc9b0721ad9`
 - `*.tst`: 上の対象ハッシュに対するトークン(TimeStampToken の DER)。取得日 2026-11-30(genTime は 2026-11-29T23:57Z 前後)
 

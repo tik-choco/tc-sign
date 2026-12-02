@@ -4,8 +4,8 @@ package timestamptest
 // テスト用の一時鍵(破棄済み)で ../testdata/fixture.txt に署名したもので、
 // 対象ハッシュは FixtureDigest です。
 //
-// DID の文字列は秘密情報の検査で API キーと誤判定されるため、識別子の部分を
-// 定数に分けて組み立てます(値はファイルとして保存したときと 1 byte も変えていない)。
+// DID の文字列が秘密情報検査で誤判定されていた経緯から、既存テストはこの形式を
+// 保持します。言語非依存の共通ベクタ(testdata/vectors/verify.json)にも同じ内容を収録します。
 const (
 	FixtureSignerMultibase = "z6Mku1QaiwhdWCa84M5JsP5GUHvGWDnY44QVarqgCvXEAUwB"
 	FixtureSignerDID       = "did:" + "key:" + FixtureSignerMultibase

@@ -121,6 +121,12 @@ func parseRevocation(data []byte) (revocationDocument, error) {
 	return revocationDocument{issuer: issuer, revoked: entries}, nil
 }
 
+// VerifyRevocation は単体の失効文書の形式と署名を検証します。
+func VerifyRevocation(data []byte) error {
+	_, err := parseRevocation(data)
+	return err
+}
+
 // IssueRevocation は root の鍵で失効文書を発行します。
 func IssueRevocation(key ed25519.PrivateKey, leaf string, at time.Time, reason *string, previous []byte, now time.Time) ([]byte, error) {
 	if len(key) != ed25519.PrivateKeySize {

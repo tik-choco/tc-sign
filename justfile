@@ -12,6 +12,10 @@ build:
 test:
     go test ./...
 
+# 言語非依存の共通テストベクタを再生成します。
+vectors:
+    go run ./tools/vectorgen
+
 # Go の静的解析を実行します。
 vet:
     go vet ./...

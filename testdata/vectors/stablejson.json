@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "category": "stablejson",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "nested",
+      "description": "Nested objects, arrays, null and booleans",
+      "input": {
+        "mode": "canonical",
+        "json": " { \"z\": [null,true,false, {\"b\":2,\"a\":1}], \"a\":{} } "
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"a\":{},\"z\":[null,true,false,{\"a\":1,\"b\":2}]}"
+      }
+    },
+    {
+      "id": "utf8-order",
+      "description": "UTF-8 byte order differs from UTF-16 order",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"\\ud800\\udc00\":1,\"\\ue000\":2,\"\\uffff\":3,\"a\":4,\"\\ud83d\\ude00\":5}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"a\":4,\"\":2,\"￿\":3,\"𐀀\":1,\"😀\":5}"
+      }
+    },
+    {
+      "id": "integer-keys",
+      "description": "Lexicographic order, not JavaScript property enumeration",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"2\":\"two\",\"10\":\"ten\",\"1\":\"one\",\"01\":\"leading\"}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"01\":\"leading\",\"1\":\"one\",\"10\":\"ten\",\"2\":\"two\"}"
+      }
+    },
+    {
+      "id": "number-boundaries",
+      "description": "Binary64 and JS decimal/exponent thresholds",
+      "input": {
+        "mode": "canonical",
+        "json": "[1e-7,1e-6,0.0000010000000000000002,1e20,1e21,-1e-7,-1e21,9007199254740991,9007199254740992,9007199254740993,5e-324,1.7976931348623157e308,3.141592653589793]"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "[1e-7,0.000001,0.0000010000000000000002,100000000000000000000,1e+21,-1e-7,-1e+21,9007199254740991,9007199254740992,9007199254740992,5e-324,1.7976931348623157e+308,3.141592653589793]"
+      }
+    },
+    {
+      "id": "negative-zero",
+      "description": "Negative zero normalizes to zero",
+      "input": {
+        "mode": "canonical",
+        "json": "[-0,-0.0,-0e0,0,2.0]"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "[0,0,0,0,2]"
+      }
+    },
+    {
+      "id": "escapes",
+      "description": "Control characters, quote, slash, backslash and unescaped HTML/line separators",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"s\":\"\\u0000\\u0001\\b\\t\\n\\f\\r\\u001f\\\"\\\\\\/ <>& \\u2028\\u2029 \\u65e5\\ud83d\\ude00\"}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"s\":\"\\u0000\\u0001\\b\\t\\n\\f\\r\\u001f\\\"\\\\/ <>& \u2028\u2029 日😀\"}"
+      }
+    },
+    {
+      "id": "no-unicode-normalization",
+      "description": "Composed and decomposed strings are distinct",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"\\u00e9\":\"\\u00e9\",\"e\\u0301\":\"e\\u0301\"}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"é\":\"é\",\"é\":\"é\"}"
+      }
+    },
+    {
+      "id": "duplicate-key",
+      "description": "Last scalar value wins when a duplicate object key is parsed",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"a\":1,\"a\":2}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"a\":2}"
+      }
+    },
+    {
+      "id": "nonfinite",
+      "description": "Overflowing binary64 value is rejected",
+      "input": {
+        "mode": "canonical",
+        "json": "1e309"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "syntax",
+      "description": "Trailing comma is rejected",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"a\":1,}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "lone-high-surrogate",
+      "description": "Unpaired high surrogate is rejected before parsing",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"x\":\"\\ud800\"}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "lone-low-surrogate",
+      "description": "Unpaired low surrogate in a key",
+      "input": {
+        "mode": "canonical",
+        "json": "{\"\\udfff\":0}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "invalid-utf8",
+      "description": "Invalid UTF-8 cannot be represented as a JSON string",
+      "input": {
+        "mode": "canonical",
+        "jsonBase64": "Iv8i"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "signature-safe-integers",
+      "description": "Signed JSON accepts safe integer endpoints and -0",
+      "input": {
+        "mode": "signature",
+        "json": "{\"a\":9007199254740991,\"b\":-9007199254740991,\"c\":-0}"
+      },
+      "expected": {
+        "valid": true,
+        "canonical": "{\"a\":9007199254740991,\"b\":-9007199254740991,\"c\":0}"
+      }
+    },
+    {
+      "id": "signature-fraction",
+      "description": "Signed JSON rejects fractions even when integral in binary64",
+      "input": {
+        "mode": "signature",
+        "json": "{\"extra\":1.0}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "signature-exponent",
+      "description": "Signed JSON rejects exponent notation",
+      "input": {
+        "mode": "signature",
+        "json": "{\"extra\":1e0}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "signature-unsafe-integer",
+      "description": "Signed JSON rejects 2^53",
+      "input": {
+        "mode": "signature",
+        "json": "{\"extra\":9007199254740992}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "signature-unsafe-negative",
+      "description": "Signed JSON rejects integers below -(2^53-1)",
+      "input": {
+        "mode": "signature",
+        "json": "{\"extra\":-9007199254740992}"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "signature-hidden-number",
+      "description": "Invalid numeric token in overwritten duplicate key is rejected",
+      "input": {
+        "mode": "signature",
+        "json": "{\"extra\":1.5,\"extra\":1}"
+      },
+      "expected": {
+        "valid": false
+      }
+    }
+  ]
+}

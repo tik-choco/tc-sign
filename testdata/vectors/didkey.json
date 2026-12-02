@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "category": "didkey",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "alice",
+      "description": "Derive an Ed25519 public key and DID from a public label",
+      "input": {
+        "seedLabel": "mistsign-vector/alice"
+      },
+      "expected": {
+        "valid": true,
+        "publicKeyHex": "795413a5e4bfc0022d5bbe4b9205a8684e2703386d90401bc980302ae5539f2e",
+        "did": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      }
+    },
+    {
+      "id": "bob",
+      "description": "Derive an Ed25519 public key and DID from a public label",
+      "input": {
+        "seedLabel": "mistsign-vector/bob"
+      },
+      "expected": {
+        "valid": true,
+        "publicKeyHex": "8a5f6152c6a95c3d36a910245cd16342e518f3e7965f3d6db249a0a50bda6c86",
+        "did": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      }
+    },
+    {
+      "id": "carol",
+      "description": "Derive an Ed25519 public key and DID from a public label",
+      "input": {
+        "seedLabel": "mistsign-vector/carol"
+      },
+      "expected": {
+        "valid": true,
+        "publicKeyHex": "6ed25bc9e83a00ad40701acf1c63df41978a645c5b89b16baf9cb9aaefbafdf7",
+        "did": "did:key:z6Mkmurw9aUtNSPKvG2xtpUoJgaLTAKNxB1mkMsKdoh7qTkr"
+      }
+    },
+    {
+      "id": "short",
+      "description": "Too short",
+      "input": {
+        "did": "did:key:zbad"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "method",
+      "description": "Wrong DID method",
+      "input": {
+        "did": "did:web:example.org"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "alphabet",
+      "description": "Wrong base58 alphabet",
+      "input": {
+        "did": "did:key:z11111111111111111111111111111111111111111111110"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "codec",
+      "description": "Wrong decoded multicodec and length",
+      "input": {
+        "did": "did:key:z11111111111111111111111111111111111111111111111"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "trailing",
+      "description": "Trailing characters",
+      "input": {
+        "did": "did:key:z111111111111111111111111111111111111111111111111"
+      },
+      "expected": {
+        "valid": false
+      }
+    }
+  ]
+}

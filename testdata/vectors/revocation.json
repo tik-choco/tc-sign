@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "category": "revocation",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "valid",
+      "description": "Valid signed revocation",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"Ias2qdFmLhQvCCBw6KKxq0n77aR9BxxGH8l1JxNAO3jTxFoj3fuLq8f3o-aSfezeTqKVAgs9Y_N0MIi_MkScBQ\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "malformed",
+      "description": "Not valid JSON",
+      "input": {
+        "document": "{"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "tampered",
+      "description": "A changed reason invalidates the signature",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"tampered\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"Ias2qdFmLhQvCCBw6KKxq0n77aR9BxxGH8l1JxNAO3jTxFoj3fuLq8f3o-aSfezeTqKVAgs9Y_N0MIi_MkScBQ\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "duplicate-leaf",
+      "description": "Duplicate revoked leaves",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    },\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"o_DtdqSLZZgjxaEiUuoFtiXLZrdpYO97tOuxBmql4mI88D4aRLwPNQY3JIQJlWZSdW4A92Ld5z3UUrkegLRtDA\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "self-revocation",
+      "description": "Issuer cannot revoke itself",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"rZ_ymrOWR-C4hb8OU0zpA-VUQ7rTWvbGqiRoRdzuCBMiHv2BQ2O_YFUSaW9S71TYcceQD5Hsnoj2DLuhzRraCQ\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "noncanonical-time",
+      "description": "Revocation times must have millisecond and Z format",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:00:00Z\"\n    }\n  ],\n  \"signature\": \"V0TaEl-hkKoKHrD6Z0L98ufkJ6jGWoZIarMawnR1EDC83RorPpWqONaJkfiVgReH6fJVa7WnxyeN_YgOiq8JBA\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "future-boundary",
+      "description": "revokedAt exactly issuedAt + 5 minutes",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T14:05:00.123Z\"\n    }\n  ],\n  \"signature\": \"um_tDAcjatzQTRqwemi9qkDmay3cAkJBqC1V-7K54sw4t2rht7PZ_apWyq4XJdWTdSRbrGo_IG7cOS_xlvotCw\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "future-outside",
+      "description": "revokedAt exceeds issuedAt + 5 minutes",
+      "input": {
+        "document": "{\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T14:05:00.124Z\"\n    }\n  ],\n  \"signature\": \"7yyIYoDS_nJXTrYl4yksKMunG4laQJEsBrSZuD3v_A0U21m0wJPtGLxTm5aT8BtchRGwL2Pk5ByFtVoqIV66Dw\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "unknown-field",
+      "description": "Additional fields are covered by the wire signature",
+      "input": {
+        "document": "{\n  \"extra\": true,\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"oaKT84Ng7FJAao6VojA8p80vhYyu_k1GWydFgmvXM2xTRXsIG4YS9YbSB8iWkfCQl4e0V9cHZ14-5Di1EThqDw\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "unknown-tampered",
+      "description": "An unsigned additional field invalidates the wire signature",
+      "input": {
+        "document": "{\n  \"extra\": true,\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"issuedAt\": \"2026-11-30T14:00:00.123Z\",\n  \"revoked\": [\n    {\n      \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n      \"reason\": \"test revocation\",\n      \"revokedAt\": \"2026-11-30T12:10:00.123Z\"\n    }\n  ],\n  \"signature\": \"Ias2qdFmLhQvCCBw6KKxq0n77aR9BxxGH8l1JxNAO3jTxFoj3fuLq8f3o-aSfezeTqKVAgs9Y_N0MIi_MkScBQ\",\n  \"type\": \"tc-sign:revocation\",\n  \"v\": 1\n}\n"
+      },
+      "expected": {
+        "valid": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "category": "delegation",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "valid",
+      "description": "Valid root authorization of leaf",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "no-expected-leaf",
+      "description": "Expected leaf may be omitted",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": ""
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "wrong-leaf",
+      "description": "Expected leaf does not match",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6Mkmurw9aUtNSPKvG2xtpUoJgaLTAKNxB1mkMsKdoh7qTkr"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "iat-minus-skew",
+      "description": "Exactly five minutes before iat",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1795953300123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "iat-outside",
+      "description": "One millisecond before allowed skew",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1795953300122,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "exp-plus-skew",
+      "description": "Exactly five minutes after exp",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796126700123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "exp-outside",
+      "description": "One millisecond after allowed skew",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796126700124,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "400-days",
+      "description": "Exactly 400 days is accepted",
+      "input": {
+        "delegation": {
+          "exp": "2028-01-03T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "o3kPvOj2am_hDuTv5jzMmteqPhHdF_xf9L1mS-zE3XlkifLpHtNJXx1tTR3pNU39Gatym_S3DrsaixyCrQ6eAg",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "over-400-days",
+      "description": "400 days plus one millisecond is rejected",
+      "input": {
+        "delegation": {
+          "exp": "2028-01-03T12:00:00.124Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "g2-KCOXlpc9-6j3LxZgXpnq0xBrBwhY3gXf5S4NY7DPHJFZhjY38v0rJCuAqe3qshSpXIu6jm6jCU4ATa-DOCg",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "same-root-leaf",
+      "description": "Root cannot delegate to itself",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "QoABanbl4dX9mwG1twMNxqYOC3oCbHSq_ExhXy3kori4Iry72imTRKHmaZD5uWr2IYJr5i8Y6Ssux9AoK7YvBA",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "reversed-period",
+      "description": "iat must precede exp",
+      "input": {
+        "delegation": {
+          "exp": "2026-11-29T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "czMOM5ifAa6Szl6aSHspx_-EMCKetZ0N3GMwzf94p3wpfHdBW1fAsqGi6uyfzW2_pdrjvm9INba4QE_stps-Bg",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "version",
+      "description": "Unsupported delegation version",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "2JjxuRSpa8HiHttedgj4fJBgQJsg8l2iNiR-llWgrcACtr-NdyEVrO-Xl2TXPfCGeJWydIRigoXPl-bc1PsFBQ",
+          "v": 2
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "bad-sig",
+      "description": "Malformed signature",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "bad",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "unknown-field",
+      "description": "Unknown delegation fields are not in its own signing payload",
+      "input": {
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "extra": "unsigned",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        },
+        "nowMs": 1796040000123,
+        "expectedLeaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "valid": true
+      }
+    }
+  ]
+}

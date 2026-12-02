@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "category": "signature",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "binary",
+      "description": "Binary content without optional fields",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796040000123
+      },
+      "expected": {
+        "valid": true,
+        "payload": "{\"file\":{\"name\":\"report.bin\",\"sha256\":\"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\"size\":8},\"fromId\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"signedAt\":\"2026-11-30T12:00:00.123Z\",\"type\":\"tc-sign:signature\",\"v\":1}",
+        "signature": "{\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"UeBL_UaNZnBRZIGXlV-N8lECbKvfHNkVoyp0EMfDSFWQB0yHhamwy_nvSb4nvpROgCJ-r4OwQpJWTqwNV-i-Dg\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "timestampDigestHex": "227cf961691d94a0924418d44993c2e2223aa29cc00563f37fa04f7b7f67e6e1"
+      }
+    },
+    {
+      "id": "comment",
+      "description": "Unicode and escapes in a comment",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796040000123,
+        "comment": "Mistsign <>& 日本語\n\u2028\u2029"
+      },
+      "expected": {
+        "valid": true,
+        "payload": "{\"comment\":\"Mistsign <>& 日本語\\n\u2028\u2029\",\"file\":{\"name\":\"report.bin\",\"sha256\":\"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\"size\":8},\"fromId\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"signedAt\":\"2026-11-30T12:00:00.123Z\",\"type\":\"tc-sign:signature\",\"v\":1}",
+        "signature": "{\n  \"comment\": \"Mistsign <>& 日本語\\n\u2028\u2029\",\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"GiBfm33J-N9A33O0O46qVO1ABoBqRhXTFj25m4i3kQjrzIraL28biIGtqouAlRe-N99ZmFflzf3BuFkYE38XAw\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "timestampDigestHex": "9284a588d880a8e111c32a95f9a6b3b949fc4edead2736b7888abc3b04afda75"
+      }
+    },
+    {
+      "id": "empty",
+      "description": "Empty file and explicitly empty comment",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "empty.txt",
+          "dataBase64": ""
+        },
+        "signedAtMs": 1796040000123,
+        "comment": ""
+      },
+      "expected": {
+        "valid": true,
+        "payload": "{\"comment\":\"\",\"file\":{\"name\":\"empty.txt\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"size\":0},\"fromId\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"signedAt\":\"2026-11-30T12:00:00.123Z\",\"type\":\"tc-sign:signature\",\"v\":1}",
+        "signature": "{\n  \"comment\": \"\",\n  \"file\": {\n    \"name\": \"empty.txt\",\n    \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n    \"size\": 0\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"z4wCy1j8PSAuKzcHMDs4JznbAwCXiKokPOLx0j3S03ifsOxnn7A6p7LaiHq5DdPX-QR4B3ek5eJUH8yuFVSEDQ\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "timestampDigestHex": "0da4423920f5a55f6b7384c380bb650ec53ca4b1fd688851d7ca8322878fa085"
+      }
+    },
+    {
+      "id": "delegated",
+      "description": "Valid delegation attached",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796040000123,
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        }
+      },
+      "expected": {
+        "valid": true,
+        "payload": "{\"delegation\":{\"exp\":\"2026-12-01T12:00:00.123Z\",\"iat\":\"2026-11-29T12:00:00.123Z\",\"leaf\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"sig\":\"hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag\",\"v\":1},\"file\":{\"name\":\"report.bin\",\"sha256\":\"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\"size\":8},\"fromId\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"signedAt\":\"2026-11-30T12:00:00.123Z\",\"type\":\"tc-sign:signature\",\"v\":1}",
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-01T12:00:00.123Z\",\n    \"iat\": \"2026-11-29T12:00:00.123Z\",\n    \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"GoVJVPYEMMsr8gF10ijeyag48iRR8Sxg6UbTXw9FOFIS0OsIRUByx8wsuScZ2Q6eP1DkP_h6wjFes60JIiZaBw\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "timestampDigestHex": "03b049847eec2bd20e255f780f72194c16b803ff4b28255ab908fc3472158ad8"
+      }
+    },
+    {
+      "id": "delegation-extra",
+      "description": "Issuance omits unknown delegation fields",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796040000123,
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "extra": true,
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        }
+      },
+      "expected": {
+        "valid": true,
+        "payload": "{\"delegation\":{\"exp\":\"2026-12-01T12:00:00.123Z\",\"iat\":\"2026-11-29T12:00:00.123Z\",\"leaf\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"sig\":\"hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag\",\"v\":1},\"file\":{\"name\":\"report.bin\",\"sha256\":\"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\"size\":8},\"fromId\":\"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\"signedAt\":\"2026-11-30T12:00:00.123Z\",\"type\":\"tc-sign:signature\",\"v\":1}",
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-01T12:00:00.123Z\",\n    \"iat\": \"2026-11-29T12:00:00.123Z\",\n    \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"GoVJVPYEMMsr8gF10ijeyag48iRR8Sxg6UbTXw9FOFIS0OsIRUByx8wsuScZ2Q6eP1DkP_h6wjFes60JIiZaBw\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "timestampDigestHex": "03b049847eec2bd20e255f780f72194c16b803ff4b28255ab908fc3472158ad8"
+      }
+    },
+    {
+      "id": "wrong-from-id",
+      "description": "Cannot sign using a key that does not match fromId",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796040000123,
+        "fromId": "did:key:z6Mkmurw9aUtNSPKvG2xtpUoJgaLTAKNxB1mkMsKdoh7qTkr"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "expired-delegation",
+      "description": "Cannot issue a file signature with an expired delegation",
+      "input": {
+        "seedLabel": "mistsign-vector/bob",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "signedAtMs": 1796126700124,
+        "delegation": {
+          "exp": "2026-12-01T12:00:00.123Z",
+          "iat": "2026-11-29T12:00:00.123Z",
+          "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "sig": "hRzEYt_4PD8wLC1cnVN01w9ZYcnAcL0seI3h4TBz-lJWxErnWmVBVhUTWyeuvA8jjNeIuBHScxZllk8AZXQ6Ag",
+          "v": 1
+        }
+      },
+      "expected": {
+        "valid": false
+      }
+    }
+  ]
+}

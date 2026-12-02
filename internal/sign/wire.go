@@ -19,6 +19,9 @@ func signingPayload(wire map[string]any) ([]byte, error) {
 	return stablejson.Marshal(fields)
 }
 
+// SigningPayload は wire の署名対象になる正規化済みのバイト列を返します。
+func SigningPayload(wire map[string]any) ([]byte, error) { return signingPayload(wire) }
+
 func Wire(wire map[string]any, key ed25519.PrivateKey) error {
 	if len(key) != ed25519.PrivateKeySize {
 		return errors.New("署名鍵の長さが正しくありません")
