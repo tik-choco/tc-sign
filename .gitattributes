@@ -6,3 +6,6 @@
 *.tcsig binary
 *.der binary
 internal/timestamp/testdata/** -text
+
+# mistsign(TypeScript 版)から取り込んだ共通テストベクタ。バイト列とその SHA-256 を保つため、改行を変換しない
+internal/agreement/testdata/agreement.json -text

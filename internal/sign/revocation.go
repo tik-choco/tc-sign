@@ -37,8 +37,9 @@ type revokedKey struct {
 }
 
 type revocationDocument struct {
-	issuer  string
-	revoked []revokedKey
+	issuer   string
+	issuedAt string
+	revoked  []revokedKey
 }
 
 // ReadRevocation は失効文書を 1 MiB まで読み込みます。
@@ -118,7 +119,8 @@ func parseRevocation(data []byte) (revocationDocument, error) {
 	if err != nil {
 		return revocationDocument{}, err
 	}
-	return revocationDocument{issuer: issuer, revoked: entries}, nil
+	issuedAt, _ := wire["issuedAt"].(string)
+	return revocationDocument{issuer: issuer, issuedAt: issuedAt, revoked: entries}, nil
 }
 
 // VerifyRevocation は単体の失効文書の形式と署名を検証します。

@@ -181,6 +181,10 @@ func Encode(proposal map[string]any) (data []byte, agreementID string, err error
 	if len(canonical) > maxProposalSize {
 		return nil, "", errors.New("提案は 1 MiB 以下にしてください")
 	}
+	// 作る側も、検証側と同じ厳格な検査(§2・§3)を通ったものだけを書き出す。
+	if _, err := ParseProposal(canonical); err != nil {
+		return nil, "", err
+	}
 	sum := sha256.Sum256(canonical)
 	var out bytes.Buffer
 	if err := json.Indent(&out, canonical, "", "  "); err != nil {

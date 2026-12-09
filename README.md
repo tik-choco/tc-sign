@@ -90,7 +90,7 @@ mistsign --help
 
 通常ファイルは署名します。末尾が `.tcsig` のファイルは大文字小文字を区別せず検証し、壊れた署名も検証エラーにします。拡張子を変えた署名は、1 MiB以内のJSONにある `type` で検出し、自動検証では署名時のファイル名を使って同じディレクトリを探します。別の場所にある対象は `mistsign verify --sig 署名ファイル 対象ファイル` で指定します。実行する操作は標準エラーに表示します。
 
-オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`inspect`、`request`、`identity`、`timestamp`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
+オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`inspect`、`request`、`accept`、`reject`、`withdraw`、`bundle`、`identity`、`timestamp`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
 
 鍵ストアは `--keystore ディレクトリ`、環境変数 `MISTSIGN_HOME`(未設定なら旧名の `TC_SIGN_HOME`)、OSのユーザー設定ディレクトリ内の `tc-sign`(旧名のまま)の順に選びます。例えば `mistsign key show --keystore .\keys` で別の鍵を表示できます。
 
@@ -108,7 +108,46 @@ mistsign --help
 - `--ttl 14d` で回答の期限を付けられます(1〜365日)。省略すると期限なしです。
 - 対象ファイルのメディアタイプは拡張子から推定します(不明なら `application/octet-stream`)。`--media-type` で指定できます。
 
-依頼への回答(`mistsign:agreement-decision`)の作成と、合意の検証は、まだこのCLIにはありません。TypeScript版の `@tik-choco/mistsign/agreement` で扱えます。依頼を相手に届ける方法(`mistsign:agreement-request`)も未定です。今はファイルを相手に渡してください。
+依頼を相手に届ける方法(`mistsign:agreement-request`)は未定です。今は提案ファイルと対象ファイルを相手に渡してください。
+
+### 依頼への回答
+
+依頼を受け取った人は、提案ファイルを指定して同意・拒否・取り下げの意思表示(`mistsign:agreement-decision`)に署名します。
+
+```powershell
+mistsign accept .\report.pdf.msagreement          # 同意 → report.pdf.msdecision
+mistsign reject .\report.pdf.msagreement          # 拒否
+mistsign withdraw .\report.pdf.msagreement        # 同意の取り下げ
+mistsign accept --comment "確認しました" .\report.pdf.msagreement
+```
+
+- 署名する前に、依頼の内容(合意 ID、用途、対象、条件、当事者、期限)を標準エラーに表示します。
+- 提案ファイルと同じ場所に対象ファイルがあれば、依頼に記録された大きさとSHA-256と一致するかを確かめ、違えば署名しません。
+- 自分のDIDが当事者ならそのまま署名します。そうでなく、`key link` した委任の root が当事者なら、委任を添付して root の代わりに署名します(`--no-delegation` で使わない)。
+- 期限を過ぎた依頼には回答できません。既存の出力先は上書きしません。
+
+取り下げると、同じ当事者の同意はすべて数えられなくなります。もう一度同意したい場合は、新しい依頼を作ってください。
+
+### 合意の検証とまとめ
+
+```powershell
+# 提案と回答から検証する
+mistsign verify --decision .\bob.msdecision --decision .\carol.msdecision .\report.pdf.msagreement
+
+# 提案と回答を 1 つの束にまとめる → report.pdf.msbundle
+mistsign bundle .\report.pdf.msagreement .\bob.msdecision .\carol.msdecision
+
+# 束を検証する(mistsign .\report.pdf.msbundle でも同じ)
+mistsign verify .\report.pdf.msbundle
+mistsign verify --json .\report.pdf.msbundle
+```
+
+- 結果は「成立」「回答待ち」「拒否・取り下げにより不成立」「期限切れ」「無効」のいずれかです。成立なら終了コード0、それ以外は2(検証を完了できなかった場合は1)です。
+- 束や提案ファイルと同じ場所にある対象ファイルを照合します。`--require-content` で、全対象の照合を必須にできます。
+- `--signers` で署名者の一覧と照合します。合意の意思表示に使うには、行に `types="mistsign:agreement-decision"` が必要です(`types` を省略した行は従来の署名ファイルだけに使います)。
+- `--revocations`、`--tsa-roots`、`--require-timestamp`、`--expect 合意ID` も使えます。ネットワークには接続しません。
+- `bundle` に束を複数指定すると、和集合にまとめます(`-o` が必要)。`--revocations` で失効文書を添付できます。
+- 判定は TypeScript 版 `@tik-choco/mistsign/agreement` と同じです(共通テストベクタ156件で確かめています)。
 
 ### 鍵の保存方式
 

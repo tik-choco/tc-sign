@@ -35,6 +35,9 @@ const usage = `mistsign - ファイル電子署名 CLI
   mistsign inspect [--json] 署名ファイル
   mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 14d] [--media-type 種類] [-o 出力] 入力
   mistsign identity [--json]
+  mistsign accept|reject|withdraw [--comment 文] [--no-delegation] [--password-file ファイル] [-o 出力] 提案ファイル
+  mistsign bundle [--revocations ファイル ...] [-o 出力] 提案ファイル|束 [意思表示 ...] [束 ...]
+  mistsign verify [--decision 意思表示 ...] [--signers ファイル] [--revocations ファイル ...] [--tsa-roots ファイル] [--expect 合意ID] [--require-timestamp] [--require-content] [--json] 提案ファイル|束
   mistsign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   mistsign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   mistsign key show [--json]
@@ -71,7 +74,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
-	case errors.Is(err, errInvalidSignature):
+	case errors.Is(err, errInvalidSignature), errors.Is(err, errAgreementNotFormed):
 		return 2
 	default:
 		fmt.Fprintln(stderr, "エラー:", err)
@@ -101,9 +104,21 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		return runInspect(args[1:], stdout, stderr)
 	case "request":
 		return runRequest(args[1:], stdout, stderr)
-	case "sign", "verify":
+	case "accept", "reject", "withdraw":
+		return runDecide(args[0], args[1:], stdin, stdout, stderr)
+	case "bundle":
+		return runBundle(args[1:], stdout, stderr)
+	case "verify":
+		if isAgreementInput(args[1:]) {
+			return runAgreementVerify(args[1:], stdout, stderr)
+		}
+		return runFile(args[0], args[1:], stdin, stdout, stderr)
+	case "sign":
 		return runFile(args[0], args[1:], stdin, stdout, stderr)
 	default:
+		if isAgreementInput(args) {
+			return runAgreementVerify(args, stdout, stderr)
+		}
 		return runFile("", args, stdin, stdout, stderr)
 	}
 }

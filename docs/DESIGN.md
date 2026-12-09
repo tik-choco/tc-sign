@@ -96,7 +96,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 
 ## 4. コマンド
 
-オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`key storage` のオプションは保存方式の前後どちらにも指定できます。`-` で始まる入力名には `--` を付けます。`sign` `verify` `inspect` `request` `identity` `timestamp` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
+オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`key storage` のオプションは保存方式の前後どちらにも指定できます。`-` で始まる入力名には `--` を付けます。`sign` `verify` `inspect` `request` `accept` `reject` `withdraw` `bundle` `identity` `timestamp` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
 
 | コマンド | 動作 |
 |---|---|
@@ -105,6 +105,9 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `mistsign verify [--sig 署名ファイル] [--expect DID] [--signers F] [--name 名前] [--timestamp-file F] [--require-timestamp] [--tsa-roots F] [--revocations F ...] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig`。時刻証明は `--timestamp-file` か、なければ `<署名ファイル>.tst` を読む。ネットワークには接続しない(§7) |
 | `mistsign inspect [--json] 署名ファイル` | 対象ファイルを読まずに署名ファイルの中身を表示する。形式と電子署名(署名ファイル自身との一致)は確かめ、壊れていれば終了コード 2。対象ファイルとの一致・時刻証明・失効・本人確認は確かめない。委任は署名者が申告した署名日時で有効かを表示する |
 | `mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 期間] [--media-type 種類] [-o 出力] 入力` | 署名依頼。mistsign の `docs/AGREEMENT.md` の提案 `mistsign:agreement` v1(未署名)を `<入力>.msagreement` に書き出し、合意 ID を表示する。当事者は自分(`requester`、proposer)と `--to`(`signer`)、成立条件は `{"mode":"roles","required":{"signer":<人数>}}`、`timePolicy` は `self-declared-ok`。条件は既定で対象ファイル(`{"mode":"subject","subjectId":"document"}`)、`--terms` で inline の text/plain。用途の既定は `mistsign:contract`。nonce は 16 byte の乱数。正規化は stablejson(§1)で、mistsign の §3.1 の例の合意 ID と一致することをテストで確かめる |
+| `mistsign accept\|reject\|withdraw [--comment 文] [--no-delegation] [--password-file F] [--keystore D] [-o 出力] 提案` | 提案への意思表示に署名し `<提案から .msagreement を除いたもの>.msdecision` に書き出す(§10)。署名前に提案の内容を標準エラーに表示し、提案と同じ場所に対象ファイルがあれば size と sha256 を照合して不一致なら署名しない。自分の DID が当事者なら直接署名、そうでなくリンク中の委任の root が当事者なら委任を添付して party=root。期限後は拒否 |
+| `mistsign bundle [--revocations F ...] [-o 出力] 提案\|束 [意思表示 ...] [束 ...]` | 証拠束 `.msbundle` を作る、または束を合成する(§10) |
+| `mistsign verify [--decision F ...] [--signers F] [--revocations F ...] [--tsa-roots F] [--expect 合意ID] [--require-timestamp] [--require-content] [--json] 提案\|束` | 合意の検証(§10)。入力が合意の文書(拡張子 `.msagreement` / `.msbundle` / `.msdecision`、または JSON の `type`)なら `.tcsig` の検証の代わりにこちらを使う(自動判定でも同じ)。対象は入力と同じ場所のファイル(Subject の `name`)と照合する。終了コードは formed なら 0、検証を完了できない(error)なら 1、それ以外は 2 |
 | `mistsign identity [--json]` | 自分の DID を表示する(`key show` と同じ内容) |
 | `mistsign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
 | `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |
@@ -155,10 +158,10 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 
 | パッケージ / ファイル | 内容 |
 |---|---|
-| `cmd/tc-sign/main.go` | 引数解析とコマンド振り分け、usage、version、入出力 |
+| `cmd/mistsign/main.go` | 引数解析とコマンド振り分け、usage、version、入出力 |
 | `internal/didkey/didkey.go` | base58btc(依存なしで実装。デコード前に長さ 56 を確認)、did:key ⇔ 公開鍵、共有する鍵の型 |
 | `internal/stablejson/stablejson.go` | 安定文字列化(JS 互換の文字列・数値表記) |
-| `internal/agreement/` | 署名依頼(`mistsign:agreement` v1 の提案)の作成と合意 ID の計算 |
+| `internal/agreement/` | `mistsign:agreement` v1(提案・意思表示・証拠束・検証・合成)の Go 実装。署名依頼の提案の作成(`proposal.go`)を含む。詳細は §10 |
 | `internal/envvar/` | 環境変数 `MISTSIGN_*` の読み込み(未設定なら旧名 `TC_SIGN_*`) |
 | `internal/sign/wire.go` | wire の署名・検証 |
 | `internal/sign/delegation.go` | DelegationV1 の発行・検証、ttl 解析 |
@@ -684,3 +687,60 @@ GitHub Pages の `https://tik-choco.github.io/tc-sign/` で公開する(tik-choc
 
 - タグ `v*` の push で、Windows / macOS / Linux の amd64 と arm64 のバイナリを `CGO_ENABLED=0`、`-trimpath` でビルドし、`LICENSE`・`THIRD_PARTY_NOTICES`・README と一緒にまとめて、`SHA256SUMS` とともに GitHub Releases に載せる
 - リリース物には mistsign 自身の署名(`.tcsig`)と時刻証明(`.tst`)を付ける。CI に置くのは、プロジェクトの root 鍵から期限付きで委任された leaf 鍵だけにし、root 鍵は利用者の手元で保管する。利用者は README に載せた root の DID で検証する
+
+## 10. 合意(`mistsign:agreement` v1)の Go 実装
+
+TypeScript 版 mistsign の `docs/AGREEMENT.md`(Draft 0.2)の提案・意思表示・証拠束・検証・合成を、`internal/agreement` に独立して実装する。仕様・TS 参照実装・共通ベクタの取り込み元は `internal/agreement/testdata/SOURCE.md` に記す(リポジトリ tik-choco-lab/mistsign、コミット `23c76185be93208344dcfd87c652d8ac2631baa0`、`test/agreement/agreement.json` の SHA-256 `20aecee9…baa40`)。既存の `.tcsig`・DelegationV1・`tc-sign:revocation` の形式・意味・受理規則は変えず、既存の解析器(`internal/jsoninput`)にも手を入れない。
+
+### 10.1 構成
+
+| ファイル | 内容 |
+|---|---|
+| `strict.go` | 生バイトからの厳格な入力検査(§2.1)。UTF-8・BOM・孤立サロゲート(文字・エスケープの双方)・デコード後の重複キー(全階層)・整数だけの数値(`^(?:0\|-?[1-9][0-9]*)$` かつ ±(2^53−1))・深さ 128・サイズ上限(§2.2)を、文字列のデコード後に左から 1 回の走査で検査する。`.tcsig` 用の検査とは別の専用トークナイザ |
+| `schema.go` | 共通型(DID・Digest・ContentId・Signature・Base64・Timestamp・Label・MediaType)、フィールドの許可集合、拡張(§3.5) |
+| `parse_proposal.go` | `ParseProposal`。提案の検査と合意 ID(C(提案) の SHA-256)。検査の順序は TS 参照実装に合わせ、複数の誤りがあるときの返却コードも一致させる |
+| `proposal.go` | 署名依頼の提案の作成(`Request` / `Encode` / `ID`)。`Encode` は書き出す前に `ParseProposal` を通す |
+| `decision.go` | `ParseDecision`、`SignDecision` / `SignDecisionWith`(署名直前に提案・期限・委任を確かめ、署名を fromId の鍵で自己検証する) |
+| `bundle.go` | 束の検査(構造・参照・件数・署名)、`CreateBundle`、`MergeBundles`(決定・時刻証明・失効・対象・proof を識別子で重複排除し、識別子順に整列する) |
+| `verify.go` | `Verify` / `VerifyDecision`(§6.5 の擬似コード、§6.2〜§6.4)。ポリシー `Options` は束の外から渡す |
+| `result.go` | 機械可読な結果(§6.6)。`Result` の JSON は TS 参照実装の出力と同じキー・形 |
+| `errors.go` | 仕様のエラーコードを持つ `*Error`(`Code`・`Status`(invalid か error)・`DecisionID`) |
+
+内部の検査は TS 参照実装と同じ順序で行い、失敗は panic で巻き戻して公開関数の境界(`recover`)で `*Error` に戻す。外へ panic は漏らさない。
+
+### 10.2 既存コードの再利用
+
+- 正規化 C(x): `internal/stablejson`(仕様のプロファイルと同一)。
+- 署名対象: 意思表示は「トップレベルの `signature` だけを除く全項目」で、`sign.SigningPayload` と同じ規則。テストは `sign.SigningPayload` の結果と署名対象の一致を確かめる。
+- 委任: `sign.VerifyDelegation`(期間 ±5 分を含む包含、最大 400 日、root 署名、leaf の一致)。ただし §4.2 のとおり、**無効な委任は leaf へ格下げせず、その票を算入しない**(`invalid-delegation`)。
+- 失効: `sign.ParseRevocation`(`internal/sign/export.go` で `parseRevocation` を公開)。束に収めた失効文書は、厳格に読んだ値を正規化したバイト列にして同じ検証器に通す(TS 版と同じ)。ローカルの失効文書は従来の `.tcsig` 系の検査で読む。
+- 署名者の一覧: `sign.ParseAllowedSigners`(同じく公開)。照合は合意用に別実装する(§6.4: types を省略した行は `tc-sign:signature` のみなので、`mistsign:agreement-decision` を明示した行だけが合う。委任の票は leaf を空にして照合し、leaf だけの行が root の本人性を証明しないようにする)。結果のコードは `signer-root-required` / `signer-type-mismatch` / `signer-outside-period` / `signer-unlisted`。
+- 時刻証明: `timestamp.Verify`(§7.1 の受理方式)。複数トークンは全て検証して確認済みのうち最も早い genTime(同時刻は DER の SHA-256 の小さいもの)を採用する。ルートが渡されているのに検証能力がない(`Options.NoTimestampVerifier`)、または確認済みの時刻証明が必須(`timePolicy` / `RequireTimestamp`)なのに検証器がないときは `timestamp-unsupported`(error)。
+
+### 10.3 公開 API(CLI から使う想定)
+
+- `ParseProposal(raw) (*Proposal, error)` — `Proposal.ID`(合意 ID)、`Proposal.Canonical`(C(提案))、型付きのフィールド。
+- `SignDecision(proposal, key, party, decision, signedAt, comment, delegation) (document, decisionID, error)` — 整形した JSON(キー順・2 スペース・末尾 LF)と decisionId を返す。`party` が空なら委任の root、なければ署名者自身。外部の署名器は `SignDecisionWith(proposal, Signer, decision, DecisionOptions)`。
+- `ParseDecision(raw)` / `DecisionID(raw)`。
+- `CreateBundle(proposal, decisions, Attachments) (*Bundle, error)`、`MergeBundles(inputs) (*Bundle, error)`、`(*Bundle).Encode()`。
+- `Verify(bundle, Options) *Result`(`--json` は `json.Marshal(result)`)、`VerifyDecision(proposal, decision, Options, Attachments) (*DecisionResult, error)`。
+- `Options`: `Now`・`ExpectedAgreementID`・`PreviousProposals`・`ExpectedParties`・`AllowedPurposes`・`RequireTimestamp`・`TSARoots`(PEM または DER)・`Signers`・`Revocations`・`DirectOnly`・`RequireContent`・`Contents`(`ContentBytes` / `ContentFile`。ストリームで読み、全体を保持しない)。nil は「指定なし」、空でも nil でなければ「指定あり」。
+
+### 10.4 共通ベクタの再生
+
+`internal/agreement/testdata/agreement.json`(156 ケース: proposal 45・decision 17・verify 90・merge 4)を取り込み(`.gitattributes` の `-text` で改行変換も止める)。時刻証明トークンの SHA-256 である期待値 `tokenDigest` の 10 行は、機密情報の自動検査に検出されるためファイルから外し、テストで採用されるべきトークンから計算し直す(詳細は `testdata/SOURCE.md`)。`TestVectorFileIsPinned` は、外した行を戻したバイト列が取り込み元の SHA-256 と一致することを確かめる、`vectors_test.go` が全ケースを再生する。比較は TS 側のハーネス(`src/agreement/vectors.test.ts`)と同じで、次のとおり。
+
+- proposal / decision(署名)/ merge: 正規化バイト列・payload・署名文書・各 ID を完全一致で比べる。不正が期待されるケースはエラーコードが一致すること。
+- verify: 結果の JSON を期待値の部分一致(Jest の `toMatchObject` と同じ。配列は長さも一致)で比べる。`all-formed` だけは結果全体の完全一致。status が `formed` / `pending` / `rejected` / `expired` なら `errors` は空。時刻証明のケースは `decisions[].time`(`rejectedTokens` を持つもの)を部分一致でなく完全一致で比べる。
+- この Go 実装は取り込み元の TS 実装から独立しており、ベクタの期待値は Go 側から再生成しない。Go 側の `testdata/vectors/`(`internal/vectors` が生成する 7 カテゴリ)は変更しない。
+- スキップ(`t.Skip`)はない。一致しないケースはテストの失敗として表れる。
+
+### 10.5 仕様と TS 参照実装の相違のうち、TS に従った点
+
+- `criticalExtensions` が空でなければ(拡張のハンドラがないので)常に `unsupported-critical-extension`。`extension-requirement-failed` は拡張のハンドラがないので返さない(TS 版も同じ)。
+- Subject の `name` は空文字列を受理する(仕様は最大 255 byte・制御文字とパス区切りの禁止のみ。署名依頼の作成側 `ValidName` は従来どおり空を拒否する)。
+- `signer-period-self-declared`(署名者の一覧の有効期間を自己申告の時刻で照合した注意)は、仕様 §6.6 の注意コードの一覧にないが TS 版が返すので同じに返す。
+- 判定時刻 t が決まらない票(時刻証明が全て不合格)では、委任の判定と署名者の一覧の照合を行わない(`delegation.valid` を省略)。
+- ローカルの失効文書の不正は `error`(`invalid-revocation`)、束に収められたものは `invalid`。
+- 結果の `notices` / `exclusions` は重複を除いてコードの辞書順、`decisions` は decisionId 順、`parties` と `contents` は提案の順。
+
