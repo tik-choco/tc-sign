@@ -5,6 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
 // testdata/mistl-interop は実際の mistl (mistl sign / mistl key delegate) と mistsign で作った公開データです。
@@ -105,5 +108,29 @@ func TestMistlInteropAgreement(t *testing.T) {
 		if got.Status != "formed" {
 			t.Fatalf("%v: 合意が成立していません: %s", args, out)
 		}
+	}
+}
+
+// TestMistlInteropRevocationIssuer は、mistl の委任を添付した署名に対して、
+// 委任の root 以外が発行した失効文書は注意の表示だけで判定を変えないことを確かめます。
+func TestMistlInteropRevocationIssuer(t *testing.T) {
+	dir := copyInteropData(t)
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
+	other := documentIdentity(t, 41)
+	now := time.Now()
+	data, err := sign.IssueRevocation(other.PrivateKey, interopLeaf, now, nil, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revocations := filepath.Join(dir, "foreign-revocations.json")
+	documentWrite(t, revocations, data)
+	out, _ := commandResult(t, 0, nil, "verify", "--json", "--expect", interopRoot, "--revocations", revocations,
+		"--sig", filepath.Join(dir, "mistsign-delegated.tcsig"), filepath.Join(dir, "sample.txt"))
+	var got sign.Result
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Valid || got.Revocation != nil || len(got.RevocationNotices) != 1 || got.RevocationNotices[0].Issuer != other.DID {
+		t.Fatalf("root 以外の失効が判定に使われました: %s", out)
 	}
 }

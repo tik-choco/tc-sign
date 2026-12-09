@@ -2,7 +2,7 @@
 
 mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。
 
-署名の機能は mistsign に置き、mistl には重ねて実装しない。mistl が受け持つのは本人のルート DID の保管と委任の発行(`mistl key delegate`)で、mistsign はその委任を `key link` して署名に添付する。mistl の `mistl sign` / `mistl verify` は同じ `.tcsig` v1 の基本の署名・検証だけを持ち、時刻証明・失効・署名者の一覧・合意は mistsign だけが扱う。両者の相互運用は §6 の「mistl との相互運用」で確かめる。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
+署名の機能は mistsign に置き、mistl には重ねて実装しない。mistl が受け持つのは本人のルート DID の保管と委任の発行(`mistl key delegate`)で、mistsign はその委任を `key link` して署名に添付する。mistl の `mistl sign` / `mistl verify` は mistsign を呼び出すだけで(mistl の develop、3a82990 以降。それ以前の開発版 0b8bc35 は同じ `.tcsig` v1 を自分で署名・検証した)、時刻証明・失効・署名者の一覧・合意は mistsign だけが扱う。MISTL のルート DID による失効文書は、`mistl key export` の出力を `key revoke --root-key` に渡して mistsign で作る(§7.2)。両者の相互運用は §6 の「mistl との相互運用」で確かめる。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
 
 ## 1. 互換の前提(仕様の正本)
 
@@ -113,6 +113,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `mistsign identity [--json]` | 自分の DID を表示する(`key show` と同じ内容) |
 | `mistsign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
 | `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |
+| `mistsign key revoke --root-key 入力\|- [--import-passphrase-file F] --leaf DID ...` | 鍵ストアにない root(`mistl key export` の出力など)で同じ失効文書を書き出す。root の鍵は保存しない |
 | `mistsign key generate [--force] [--storage auto\|keychain\|password] [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
 | `mistsign key show [--json]` | DID、作成日時(不明なら省略)、保存方式、リンク中の root と有効期限を表示。パスワード不要。JSON では `storage` に `keychain` または `password` を出力 |
 | `mistsign key did` | DID だけを 1 行で出力(`mistl key delegate --leaf "$(mistsign key did)"` 用) |
@@ -220,7 +221,7 @@ go install ./cmd/mistsign
 - 判定時刻(§7.0)の 4 つの場合: A(確認済みで T を使う)、B(時刻証明なし・未確認で `signedAt` を使う)、C(`signedAt` が T + 5 分を超えて後なら無効。ちょうど 5 分は有効)、D(`signedAt` が T よりずっと前でも無効にせず T で判定する)を、委任の期限・一覧の期間・失効のそれぞれで同じ時刻が使われることと合わせて確かめる
 - 期限後の偽装: 委任の期限後に作られ、`signedAt` を期限内に偽った署名が、時刻証明ありなら root に帰属しない(`--expect root` で終了コード 2)、時刻証明なしなら自己申告として表示され `--require-timestamp` で終了コード 2
 - 未来の `signedAt`: 現在 + 5 分以内は有効、超えたら終了コード 2
-- 失効(§7.2): 失効前の時刻証明付き署名は有効、失効後の時刻証明付き署名と時刻証明なし・未確認の署名は終了コード 2、別の root の失効文書は適用されない、委任なしで署名した失効済みの鍵には注意が出て有効のまま、失効文書の改ざん・署名者の不一致は終了コード 1、複数の失効文書で最も早い失効時刻が使われる、`key revoke --from` の引き継ぎ
+- 失効(§7.2): 失効前の時刻証明付き署名は有効、失効後の時刻証明付き署名と時刻証明なし・未確認の署名は終了コード 2、別の root の失効文書は適用されない、委任なしで署名した失効済みの鍵には注意が出て有効のまま、失効文書の改ざん・署名者の不一致は終了コード 1、複数の失効文書で最も早い失効時刻が使われる、`key revoke --from` の引き継ぎ、`key revoke --root-key` で書き出した鍵から発行した失効の適用と鍵ストアに保存しないこと、mistl の委任を添付した署名に別の root の失効が適用されないこと
 - 署名者の一覧(§7.3): 一覧にある署名者は名前を表示、一覧にない署名者は終了コード 2、`root` 行で委任された leaf の署名が同じ名前になること、`root` のない行では委任の署名が合わないこと、`valid-after` / `valid-before` の境界、`types`(省略時は `tc-sign:signature` だけ)、`--name`、引用符とコメント、不明なオプションは終了コード 1、一覧も `--expect` もないと未確認の注意
 - 検証の中核は現在時刻を引数で受け取り、テストは固定の時刻で行う。テストはネットワークに接続しない(TSA への要求は `httptest` のサーバーで確認)
 - テストは `t.TempDir()` と `MISTSIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。キーチェーンは `keyring.MockInit()` / `keyring.MockInitWithError()` を使い、実際の OS キーチェーンには触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
@@ -371,7 +372,8 @@ mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で�
 
 `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]`
 
-- 自分の鍵(root)で署名する。`--at` の既定は現在時刻。`--from` を指定すると、その文書(自分が発行したもので、署名が有効なもの)の項目を引き継いで追加する。同じ leaf が既にあれば、早いほうの `revokedAt` を残す
+- 自分の鍵(root)で署名する。`--root-key` を指定すると、鍵ストアの代わりに `key import` と同じ形式(`mistl key export` の暗号化 JSON など)の鍵で署名し、その鍵は保存しない。MISTL のルート DID の鍵は mistl にあり、mistl は失効文書を作らないため。`--keystore` / `--password-file` とは同時に指定できない
+- `--at` の既定は現在時刻。`--from` を指定すると、その文書(自分が発行したもので、署名が有効なもの)の項目を引き継いで追加する。同じ leaf が既にあれば、早いほうの `revokedAt` を残す
 - `-o` 省略時は標準出力。既存の出力先は上書きしない
 
 #### 検証規則

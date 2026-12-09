@@ -6,14 +6,18 @@ Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズ�
 
 | | MISTL (`mistl`) | mistsign |
 | --- | --- | --- |
-| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効、署名者の一覧、合意(依頼・同意・まとめ・検証) |
-| 署名 | `mistl sign` / `mistl verify` は同じ `.tcsig` v1 の基本の署名・検証だけ | 署名に関する機能はここに置く |
+| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate` / `mistl key link-mistsign`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効、署名者の一覧、合意(依頼・同意・まとめ・検証) |
+| 署名 | `mistl sign` / `mistl verify` は PATH 上の `mistsign sign` / `mistsign verify` を同じ引数で実行するだけ(mistl 自身は署名しない) | 署名に関する機能はここに置く |
 
-署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。署名ファイルは同じ形式なので、`mistl sign` で作った署名は `mistsign verify` で、mistsign で作った署名は `mistl verify` で検証できます(実際の mistl の出力で確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります)。
+署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。委任の失効も、MISTL のルート鍵を一時的に渡して mistsign で発行します([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
+
+`mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl の開発版(develop)にあり、公開済みの mistl 0.4.0-beta.1 にはありません。0.4.0-beta.1 では `mistl key delegate` と `mistsign key link` で紐づけ、署名・検証は `mistsign` を直接使います。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ## 名前
 
 旧名は tc-sign です。CLI の名前は `mistsign` に統一しました。
+
+同じ名前の Web アプリ向け TypeScript ライブラリ [tik-choco-lab/mistsign](https://github.com/tik-choco-lab/mistsign)(npm `@tik-choco/mistsign`)とは別の実装です。このリポジトリは CLI と検証ページ(Go)で、ライブラリは Web アプリに組み込む署名・検証・合意の部品です。両者は `.tcsig` v1 と合意仕様(`docs/AGREEMENT.md`)の同じ形式を読み書きします。別実装との互換確認用に [共通テストベクタ](testdata/vectors/README.md) を用意しています。
 
 名前の変更では、次のものを互換のため変えていません。
 
@@ -67,7 +71,7 @@ mistsign --help
 
 ## MISTL と使う
 
-MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。`mistl key delegate` には mistl のデーモンが必要です)。
+MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。`mistl key delegate` は mistl のデーモンを使い、動いていなければ起動します)。
 
 ```powershell
 # 1. インストール
@@ -83,10 +87,10 @@ mistsign .\report.pdf
 
 # 4. 検証する。--expect には MISTL の DID(mistl key did の did)を指定する
 mistsign verify --expect did:key:z6Mk... .\report.pdf.tcsig
-mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # MISTL でも検証できる
+mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # mistl の開発版では mistsign verify を呼び出す
 ```
 
-Linux / macOS では `mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -` とします。委任の期限(既定 60 日)が近づくと署名時に注意を表示するので、同じコマンドで更新してください。紐づけた鍵は合意への同意(`mistsign accept`)でも MISTL の DID の代わりに使えます。詳しくは [mistlとの紐づけ手順](#mistlとの紐づけ手順) を参照してください。
+mistl の開発版では、手順 2 の委任の発行と `mistsign key link` を `mistl key link-mistsign` 1 つで行えます。Linux / macOS では `mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -` とします。委任の期限(既定 60 日)が近づくと署名時に注意を表示するので、同じコマンドで更新してください。紐づけた鍵は合意への同意(`mistsign accept`)でも MISTL の DID の代わりに使えます。詳しくは [mistlとの紐づけ手順](#mistlとの紐づけ手順) を参照してください。
 
 ## 使い方
 
@@ -320,6 +324,19 @@ mistsign verify --revocations revocations.json --tsa-roots tsa-root.pem report.p
 失効文書の root と署名に記載された委任の root が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。委任なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
 
 失効の開始時刻は root の自己申告で、過去の日時も指定できます。root が後から失効を発行し、自分に不利な署名を無効にすることもできます。どの失効文書を適用するかは検証する人が選び、`--revocations` は複数回指定できます。配布方法は利用者に任せます。
+
+### MISTL のルート DID で失効させる
+
+MISTL のルート DID の鍵は mistl にあり、mistl は失効文書を作りません。`mistl key export` の出力を `--root-key` で渡すと、ルート鍵を mistsign の鍵ストアに保存せずに失効文書を発行できます(`--keystore` / `--password-file` とは同時に指定できません)。`--root-key -` は標準入力から読みます。暗号化された鍵の取り込み用パスフレーズは `--import-passphrase-file` で指定し、mistl 側の `MISTL_KEY_PASSPHRASE` と一致させます。
+
+```sh
+export MISTL_KEY_PASSPHRASE=...        # 転送用パスフレーズ(8 文字以上)
+mistl key export | mistsign key revoke --root-key - --import-passphrase-file passphrase.txt \
+  --leaf did:key:z6Mk...(漏れた mistsign の鍵) --reason "鍵の漏えい" -o revocations.json
+mistsign verify --expect did:key:z6Mk...(MISTL の DID) --revocations revocations.json report.pdf.tcsig
+```
+
+失効した leaf の代わりに、`mistsign key generate --force` で新しい鍵を作り、もう一度紐づけてください。失効文書を出さない場合でも、委任は期限(`--ttl`、既定 60 日)を過ぎると署名・検証に使えなくなります。
 
 ## mistlとの紐づけ手順
 
