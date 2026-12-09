@@ -58,6 +58,12 @@ const usage = `mistsign - ファイル電子署名 CLI
 時刻証明の TSA URL は --tsa または環境変数 MISTSIGN_TSA、信頼するルート証明書は --tsa-roots または環境変数 MISTSIGN_TSA_ROOTS で指定できます。
 旧名 tc-sign の環境変数 (TC_SIGN_HOME、TC_SIGN_TSA、TC_SIGN_TSA_ROOTS) も使えます。MISTSIGN_ で始まる同じ名前の変数があれば、そちらを優先します。
 既存の出力先は上書きしません。
+
+MISTL と使う場合:
+  mistsign の鍵を MISTL のルート DID に紐づけると、署名は MISTL の DID のものとして検証されます。
+    mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -
+  .tcsig は mistl sign / mistl verify と同じ形式で、互いに検証できます。
+  時刻証明・失効・署名者の一覧・合意は mistsign だけが扱います。
 `
 
 var errInvalidSignature = errors.New("署名が無効です")

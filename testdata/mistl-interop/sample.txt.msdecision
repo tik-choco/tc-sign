@@ -1,0 +1,18 @@
+{
+  "agreementId": "sha256:f2664138cbdcdfec058abc672318983e7554b0350056abe42cce82b73c792b03",
+  "decision": "accept",
+  "delegation": {
+    "exp": "2027-02-07T13:29:25.083Z",
+    "iat": "2026-12-09T13:29:25.083Z",
+    "leaf": "did:key:z6MkjzoFKYHseeYPLyzWhtiB1v6MdSnDRqfM34qCKyri8bER",
+    "root": "did:key:z6MkmRskKSGyh2WRP311b39PDKuSKWVm8MRxq2hn96qobHxv",
+    "sig": "u709KE64GQ5nhyGW-okVAJ4FqbrGSChYWwoCYAyqVlcxaZv9HfLd4fWWZq7fvaNyVSiuSc7Vr1WSOvFzObPyAg",
+    "v": 1
+  },
+  "fromId": "did:key:z6MkjzoFKYHseeYPLyzWhtiB1v6MdSnDRqfM34qCKyri8bER",
+  "party": "did:key:z6MkmRskKSGyh2WRP311b39PDKuSKWVm8MRxq2hn96qobHxv",
+  "signature": "MoeEK1sGPeWAG9GDj8IsEAzft44Val4GMFDsRUfUk2ueXL8hLpltQ_-BlAUJqyJj-Iikd5xu3aQUi1Ql1StrAw",
+  "signedAt": "2026-12-09T13:29:48.767Z",
+  "type": "mistsign:agreement-decision",
+  "v": 1
+}

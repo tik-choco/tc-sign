@@ -2,10 +2,18 @@
 
 Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズをEd25519で署名し、分離署名を `.tcsig` に保存します。鍵はmistl / mistseedと同じ `did:key` を使います。mistlのルートDIDから委任を受けると、署名に委任を添付できます。
 
+## MISTL との役割分担
 
-## 名前と使い分け
+| | MISTL (`mistl`) | mistsign |
+| --- | --- | --- |
+| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効、署名者の一覧、合意(依頼・同意・まとめ・検証) |
+| 署名 | `mistl sign` / `mistl verify` は同じ `.tcsig` v1 の基本の署名・検証だけ | 署名に関する機能はここに置く |
 
-旧名は tc-sign です。MISTL を導入している場合は `mistl sign` を、署名機能だけが必要な場合はこの `mistsign sign` を使う構成にします。
+署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。署名ファイルは同じ形式なので、`mistl sign` で作った署名は `mistsign verify` で、mistsign で作った署名は `mistl verify` で検証できます(実際の mistl の出力で確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります)。
+
+## 名前
+
+旧名は tc-sign です。CLI の名前は `mistsign` に統一しました。
 
 名前の変更では、次のものを互換のため変えていません。
 
@@ -56,6 +64,29 @@ mistsign --help
 ```
 
 次回以降も有効にするには、OSの環境変数の設定でインストール先をPATHに追加してください。
+
+## MISTL と使う
+
+MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。`mistl key delegate` には mistl のデーモンが必要です)。
+
+```powershell
+# 1. インストール
+go install github.com/tik-choco/tc-sign/cmd/mistsign@latest
+
+# 2. mistsign の鍵を作り、MISTL のルート DID から委任を受けて紐づける
+mistsign key generate
+mistl key delegate --leaf (mistsign key did) | mistsign key link -
+mistsign identity            # 「委任の root」に MISTL の DID が表示される
+
+# 3. 署名する(委任を添付し、MISTL の DID の署名として扱われる)
+mistsign .\report.pdf
+
+# 4. 検証する。--expect には MISTL の DID(mistl key did の did)を指定する
+mistsign verify --expect did:key:z6Mk... .\report.pdf.tcsig
+mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # MISTL でも検証できる
+```
+
+Linux / macOS では `mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -` とします。委任の期限(既定 60 日)が近づくと署名時に注意を表示するので、同じコマンドで更新してください。紐づけた鍵は合意への同意(`mistsign accept`)でも MISTL の DID の代わりに使えます。詳しくは [mistlとの紐づけ手順](#mistlとの紐づけ手順) を参照してください。
 
 ## 使い方
 
@@ -303,7 +334,7 @@ mistsign sign .\report.pdf
 mistsign verify --expect <ルートDID> .\report.pdf.tcsig
 ```
 
-`<ルートDID>` は実際のDIDに置き換えます。`--expect` には有効な委任のrootまたは署名鍵のleafを指定できます。残り7日未満になると、署名時に更新を促す注意を表示します。有効な委任に更新するには再度 `key link` を実行します。委任の添付を省くには `sign --no-delegation`、リンクを解除するには `key unlink` を使います。
+`<ルートDID>` は実際のDID(`mistl key did` が表示する `did`)に置き換えます。`--expect` には有効な委任のrootまたは署名鍵のleafを指定できます。残り7日未満になると、署名時に更新を促す注意を表示します。有効な委任に更新するには再度 `key link` を実行します。委任の添付を省くには `sign --no-delegation`、リンクを解除するには `key unlink` を使います。
 
 ### mistsignの鍵をルートにして委任を発行する
 

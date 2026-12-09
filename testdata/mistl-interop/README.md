@@ -1,0 +1,15 @@
+# mistl との相互運用データ
+
+`cmd/mistsign/mistl_interop_test.go` が使う、実際の mistl と mistsign で作った公開データです。秘密鍵は含みません(作成に使った鍵は使い捨てで、保存していません)。
+
+| ファイル | 作り方 |
+| --- | --- |
+| `sample.txt` | 署名の対象 |
+| `mistl-delegation.json` | `mistl key delegate --leaf <mistsign の DID>` の出力(mistl の root → mistsign の leaf) |
+| `mistl-root.tcsig` | `mistl sign --comment … -o mistl-root.tcsig sample.txt`(mistl の root で直接署名) |
+| `mistsign-delegated.tcsig` | 上の委任を `mistsign key link` した鍵で `mistsign sign` したもの(委任を添付) |
+| `sample.txt.msagreement` | 別の鍵で `mistsign request --to <mistl の root DID> sample.txt` |
+| `sample.txt.msdecision` | 委任を link した鍵で `mistsign accept`(mistl の root の代わりに同意) |
+| `sample.txt.msbundle` | `mistsign bundle` で提案と意思表示をまとめたもの |
+
+mistl は 0b8bc35(`mistl sign` / `mistl verify` を追加したコミット)のビルドを、`--state-dir` で隔離したインスタンスで使いました。逆方向(mistsign の署名を `mistl verify` で検証)も同じデータで確かめています。

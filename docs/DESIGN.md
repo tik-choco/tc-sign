@@ -1,6 +1,8 @@
 # mistsign 設計
 
-mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
+mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。
+
+署名の機能は mistsign に置き、mistl には重ねて実装しない。mistl が受け持つのは本人のルート DID の保管と委任の発行(`mistl key delegate`)で、mistsign はその委任を `key link` して署名に添付する。mistl の `mistl sign` / `mistl verify` は同じ `.tcsig` v1 の基本の署名・検証だけを持ち、時刻証明・失効・署名者の一覧・合意は mistsign だけが扱う。両者の相互運用は §6 の「mistl との相互運用」で確かめる。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
 
 ## 1. 互換の前提(仕様の正本)
 
@@ -197,6 +199,7 @@ go install ./cmd/mistsign
   - 署名・委任の発行の確認には、テスト内で作るダミー鍵を使う
   - mistl `src/wiresign.rs` の 6 件の wire / 期待ペイロード / 署名: 安定文字列化が期待ペイロードと一致し、署名が検証できること(数値・日本語・エスケープ・入れ子・null を含む)
   - mistl `src/identity/delegation.rs` の TS 署名済み委任(root は上記の DID。leaf・iat・exp・sig の値は `internal/sign/compat_test.go` に転記)が 2026-02-01 で有効、期間外・改ざん・leaf 不一致で無効
+- **mistl との相互運用**(`cmd/mistsign/mistl_interop_test.go`、データは `testdata/mistl-interop/`): 実際の mistl で作った `mistl sign` の署名と、`mistl key delegate` の委任を link した mistsign の署名・合意の同意を、`--expect`・`--signers`(`root` 行)で mistl のルート DID に帰属させて検証し、対象の改ざんで終了コード 2 になること。逆方向(mistsign の署名を `mistl verify` で検証)はデータ作成時に手元で確かめる
 - PKCS#8: v1(seed のみ)と v2(公開鍵付き)の両方を読めること、v2 の公開鍵が違えば拒否
 - エンベロープ: 暗号化→復号の往復、誤パスフレーズ、iterations 範囲外、salt/iv 長の誤りを拒否
 - 署名→検証の往復(空ファイル、日本語名、バイナリ、複数 MiB)、委任付き・なし、`--expect`(root / leaf / 他人)

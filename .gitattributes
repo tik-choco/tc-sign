@@ -9,3 +9,6 @@ internal/timestamp/testdata/** -text
 
 # mistsign(TypeScript 版)から取り込んだ共通テストベクタ。バイト列とその SHA-256 を保つため、改行を変換しない
 internal/agreement/testdata/agreement.json -text
+
+# mistl の実際の出力から作った相互運用の検証データ。対象ファイルの SHA-256 と署名を保つため、改行を変換しない
+testdata/mistl-interop/** -text
