@@ -14,8 +14,8 @@ import (
 
 func TestCLIVerifySigners(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "unused"))
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "unused"))
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 	id, other := documentIdentity(t, 31), documentIdentity(t, 32)
 	target := filepath.Join(dir, "report.txt")
 	documentWrite(t, target, []byte("report"))
@@ -172,8 +172,8 @@ func TestCLIVerifySigners(t *testing.T) {
 
 func TestCLIVerifyDelegatedSigners(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "unused"))
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "unused"))
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 	root, leaf := documentIdentity(t, 33), documentIdentity(t, 34)
 	at := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, at.Add(-time.Hour), 24*time.Hour)

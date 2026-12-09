@@ -159,7 +159,7 @@ func TestKeyStoreProtectionAndForce(t *testing.T) {
 	ScryptWorkFactor = 1
 	t.Cleanup(func() { ScryptWorkFactor = previous })
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", dir)
+	t.Setenv("MISTSIGN_HOME", dir)
 	original := storeTestIdentity(1)
 	defer clear(original.PrivateKey)
 	replacement := storeTestIdentity(2)
@@ -253,7 +253,7 @@ func TestKeyStoreProtectionAndForce(t *testing.T) {
 	}
 	path, err := Path("")
 	if err != nil || path != dir {
-		t.Fatal("TC_SIGN_HOME が使われません")
+		t.Fatal("MISTSIGN_HOME が使われません")
 	}
 	path, err = Path("explicit")
 	if err != nil || path != "explicit" {

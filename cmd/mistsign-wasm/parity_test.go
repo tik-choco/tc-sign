@@ -174,11 +174,11 @@ func TestWasmParityWithNative(t *testing.T) {
 	}
 
 	tmpDir := t.TempDir()
-	wasmPath := filepath.Join(tmpDir, "tc-sign.wasm")
+	wasmPath := filepath.Join(tmpDir, "mistsign.wasm")
 	buildCmd := exec.Command("go", "build", "-o", wasmPath, ".")
 	buildCmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if out, err := buildCmd.CombinedOutput(); err != nil {
-		t.Fatalf("tc-sign.wasm のビルドに失敗しました: %v\n%s", err, out)
+		t.Fatalf("mistsign.wasm のビルドに失敗しました: %v\n%s", err, out)
 	}
 
 	wasmExecPath := findWasmExec(t)
@@ -562,11 +562,11 @@ func TestWasmParityWithNative(t *testing.T) {
 
 func TestPageUTCMatchesCLIJSON(t *testing.T) {
 	tmpDir := t.TempDir()
-	cliPath := filepath.Join(tmpDir, "tc-sign")
+	cliPath := filepath.Join(tmpDir, "mistsign")
 	if runtime.GOOS == "windows" {
 		cliPath += ".exe"
 	}
-	buildCmd := exec.Command("go", "build", "-o", cliPath, "../tc-sign")
+	buildCmd := exec.Command("go", "build", "-o", cliPath, "../mistsign")
 	if out, err := buildCmd.CombinedOutput(); err != nil {
 		t.Fatalf("CLI のビルドに失敗しました: %v\n%s", err, out)
 	}
@@ -584,7 +584,7 @@ func TestPageUTCMatchesCLIJSON(t *testing.T) {
 	}
 
 	cmd := exec.Command(cliPath, "verify", "--json", "--expect", id.DID, filePath)
-	cmd.Env = append(os.Environ(), "TC_SIGN_HOME="+tmpDir, "TC_SIGN_TSA_ROOTS=")
+	cmd.Env = append(os.Environ(), "MISTSIGN_HOME="+tmpDir, "MISTSIGN_TSA_ROOTS=")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()

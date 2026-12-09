@@ -46,14 +46,14 @@ func run(base string) error {
 		return fmt.Errorf("web/dist の作成に失敗しました: %w", err)
 	}
 
-	wasmPath := filepath.Join(distDir, "tc-sign.wasm")
-	buildCmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", wasmPath, "./cmd/tc-sign-wasm")
+	wasmPath := filepath.Join(distDir, "mistsign.wasm")
+	buildCmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", wasmPath, "./cmd/mistsign-wasm")
 	buildCmd.Dir = root
 	buildCmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	buildCmd.Stdout = os.Stdout
 	buildCmd.Stderr = os.Stderr
 	if err := buildCmd.Run(); err != nil {
-		return fmt.Errorf("tc-sign.wasm のビルドに失敗しました: %w", err)
+		return fmt.Errorf("mistsign.wasm のビルドに失敗しました: %w", err)
 	}
 
 	wasmExecSrc, err := findWasmExec()
@@ -91,7 +91,7 @@ func run(base string) error {
 		return err
 	}
 	fmt.Printf("完了: %s\n", distDir)
-	fmt.Printf("tc-sign.wasm: %d bytes (%.2f MB) / gzip: %d bytes (%.2f MB)\n",
+	fmt.Printf("mistsign.wasm: %d bytes (%.2f MB) / gzip: %d bytes (%.2f MB)\n",
 		rawSize, float64(rawSize)/(1024*1024), gzSize, float64(gzSize)/(1024*1024))
 	return nil
 }
@@ -124,8 +124,8 @@ func validateBase(base string) error {
 func renderIndex(index []byte, base string) []byte {
 	_, label, _ := strings.Cut(base, "://")
 	replacements := strings.NewReplacer(
-		"__TC_SIGN_BASE__", html.EscapeString(base),
-		"__TC_SIGN_BASE_LABEL__", html.EscapeString(label),
+		"__MISTSIGN_BASE__", html.EscapeString(base),
+		"__MISTSIGN_BASE_LABEL__", html.EscapeString(label),
 	)
 	return []byte(replacements.Replace(string(index)))
 }
@@ -133,7 +133,7 @@ func renderIndex(index []byte, base string) []byte {
 func writeChecksums(distDir string) error {
 	assets := []string{
 		"index.html", "app.js", "worker.js", "style.css",
-		"tc-sign.wasm", "wasm_exec.js", "LICENSE", "THIRD_PARTY_NOTICES",
+		"mistsign.wasm", "wasm_exec.js", "LICENSE", "THIRD_PARTY_NOTICES",
 	}
 	var sums strings.Builder
 	for _, name := range assets {

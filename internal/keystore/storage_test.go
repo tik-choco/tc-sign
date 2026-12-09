@@ -271,7 +271,7 @@ func TestChangeStorageDeletesEntryAfterWrite(t *testing.T) {
 	if changed, err := ChangeStorage(dir, StorageKeychain, func(bool) ([]byte, error) {
 		t.Fatal("ロック中にパスワードを要求しました")
 		return nil, nil
-	}); err == nil || changed || !strings.Contains(err.Error(), "他の tc-sign が動いていなければ") {
+	}); err == nil || changed || !strings.Contains(err.Error(), "他の mistsign が動いていなければ") {
 		t.Fatalf("既存のロックを確認できません: %v", err)
 	}
 	if err := os.Remove(lock); err != nil {

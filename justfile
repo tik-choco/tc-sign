@@ -6,7 +6,7 @@ default:
 
 # CLI をビルドします。
 build:
-    go build ./cmd/tc-sign
+    go build ./cmd/mistsign
 
 # テストを実行します。
 test:
@@ -41,8 +41,8 @@ check: fmt-check vet test build
 
 # CLI を Go の bin ディレクトリにインストールします。
 install:
-    go install ./cmd/tc-sign
+    go install ./cmd/mistsign
 
-# 検証ページと tc-sign.wasm を web/dist/ にビルドします。
+# 検証ページと mistsign.wasm を web/dist/ にビルドします。
 web:
     go run ./web/build

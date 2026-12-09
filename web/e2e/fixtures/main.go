@@ -46,10 +46,10 @@ func generate(outDir string) error {
 	}
 
 	largeMB := 32
-	if env := os.Getenv("TC_SIGN_E2E_LARGE_MB"); env != "" {
+	if env := os.Getenv("MISTSIGN_E2E_LARGE_MB"); env != "" {
 		n, err := strconv.Atoi(env)
 		if err != nil || n < 1 || n > 1024 {
-			return fmt.Errorf("TC_SIGN_E2E_LARGE_MB は 1〜1024 の整数にしてください: %q", env)
+			return fmt.Errorf("MISTSIGN_E2E_LARGE_MB は 1〜1024 の整数にしてください: %q", env)
 		}
 		largeMB = n
 	}

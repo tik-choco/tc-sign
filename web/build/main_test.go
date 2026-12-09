@@ -60,7 +60,7 @@ func TestRenderIndexCSP(t *testing.T) {
 		if !found || !closed || html.UnescapeString(value) != tc.want {
 			t.Errorf("%s の CSP が一致しません\n実際: %s\n期待: %s", tc.base, value, tc.want)
 		}
-		if strings.Contains(rendered, "__TC_SIGN_BASE") {
+		if strings.Contains(rendered, "__MISTSIGN_BASE") {
 			t.Errorf("%s の HTML に置換用の目印が残っています", tc.base)
 		}
 		if !strings.Contains(rendered, "ページ自身のファイル("+tc.label+" の下)") {
@@ -74,7 +74,7 @@ func TestWebSHA256SUMS(t *testing.T) {
 	var want strings.Builder
 	for _, name := range []string{
 		"index.html", "app.js", "worker.js", "style.css",
-		"tc-sign.wasm", "wasm_exec.js", "LICENSE", "THIRD_PARTY_NOTICES",
+		"mistsign.wasm", "wasm_exec.js", "LICENSE", "THIRD_PARTY_NOTICES",
 	} {
 		data := []byte("テスト用\x00" + name)
 		if err := os.WriteFile(filepath.Join(dist, name), data, 0644); err != nil {

@@ -40,7 +40,7 @@ func TestCLIKeychainRoundTrip(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
 	store := filepath.Join(dir, "keys")
-	t.Setenv("TC_SIGN_HOME", store)
+	t.Setenv("MISTSIGN_HOME", store)
 	// パスワードファイルも対話端末も不要です。
 	commandResult(t, 0, nil, "key", "generate")
 	doc := requireStorage(t, store, keystore.StorageKeychain)
@@ -87,7 +87,7 @@ func TestCLIAutoStorageFallback(t *testing.T) {
 	mockKeyStorage(t)
 	keyring.MockInitWithError(errors.New("Secret Service が利用できません"))
 	store := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", store)
+	t.Setenv("MISTSIGN_HOME", store)
 	previous := readKeyPassword
 	defer func() { readKeyPassword = previous }()
 	prompts := 0
@@ -151,7 +151,7 @@ func TestCLIPasswordFileSelectsPasswordStorage(t *testing.T) {
 func TestCLIKeychainForce(t *testing.T) {
 	mockKeyStorage(t)
 	store := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", store)
+	t.Setenv("MISTSIGN_HOME", store)
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain")
 	old := requireStorage(t, store, keystore.StorageKeychain)
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain", "--force")
@@ -183,7 +183,7 @@ func TestCLIStorageMigration(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
 	store := filepath.Join(dir, "keys")
-	t.Setenv("TC_SIGN_HOME", store)
+	t.Setenv("MISTSIGN_HOME", store)
 	oldPassword, newPassword := filepath.Join(dir, "old.txt"), filepath.Join(dir, "new.txt")
 	putCommandFixture(t, oldPassword, "dummy-old-password\n")
 	putCommandFixture(t, newPassword, "dummy-new-password\n")

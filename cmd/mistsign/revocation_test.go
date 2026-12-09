@@ -15,7 +15,7 @@ import (
 func TestCLIKeyRevoke(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "unused"))
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "unused"))
 	store := filepath.Join(dir, "root")
 	password := filepath.Join(dir, "password.txt")
 	putCommandFixture(t, password, "dummy-key-password\n")
@@ -113,9 +113,9 @@ func TestCLIKeyRevoke(t *testing.T) {
 }
 
 func TestCLIVerifyRevocations(t *testing.T) {
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "unused"))
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "unused"))
 	root, leaf, other := documentIdentity(t, 21), documentIdentity(t, 22), documentIdentity(t, 23)
 	at := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	signedAt := at.Add(-time.Hour)

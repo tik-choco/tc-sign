@@ -1,6 +1,6 @@
-# tc-sign 設計
+# mistsign 設計
 
-tc-sign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
+mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
 
 ## 1. 互換の前提(仕様の正本)
 
@@ -47,7 +47,7 @@ tc-sign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / 
 - 書き出しは安定文字列化と同じキー順で、2 スペースインデント + 末尾改行(読みやすさのため。検証は再文字列化するので書式は問わない)。
 - 署名ファイルは最大 1 MiB。超える入力は読まずにエラー。
 - 外部から読む JSON(署名ファイル・鍵文書・委任)は、解析前に生のバイト列が正しい UTF-8 で、文字列中の `\u` エスケープに孤立サロゲートがないことを確認し、違反は拒否する(Go の `encoding/json` は不正な文字を U+FFFD に置き換えるため、別の文字列が同じ署名対象になるのを防ぐ)。
-- 署名ファイル中の数値は、絶対値 2^53−1 以下の整数だけを受け付ける(tc-sign が書くのは `v` と `file.size` だけ。小数・指数表記・大きな整数は mistl(Rust)と mistseed(JS)で文字列化が異なるため、どちらとも食い違わないよう拒否する)。
+- 署名ファイル中の数値は、絶対値 2^53−1 以下の整数だけを受け付ける(mistsign が書くのは `v` と `file.size` だけ。小数・指数表記・大きな整数は mistl(Rust)と mistseed(JS)で文字列化が異なるため、どちらとも食い違わないよう拒否する)。
 
 ### 検証手順
 
@@ -68,7 +68,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 
 ## 3. 鍵ストア
 
-- 場所: `--keystore <dir>` > 環境変数 `TC_SIGN_HOME` > `os.UserConfigDir()/tc-sign`。ディレクトリは Unix で 0700
+- 場所: `--keystore <dir>` > 環境変数 `MISTSIGN_HOME`(未設定なら旧名の `TC_SIGN_HOME`) > `os.UserConfigDir()/tc-sign`(旧名のまま。既存の鍵を使い続けるため)。ディレクトリは Unix で 0700
 - `identity.json`: 鍵ストアの本体。保存方式を `storage` で区別する。ファイルは一時ファイルに書いて fsync してから rename する 1 回の操作で置き換える。0600、最大 64 KiB
 
   パスワード方式:
@@ -85,36 +85,39 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
   { "type": "tc-sign:keystore", "v": 1, "did": "did:key:z6Mk…", "createdAt": "…", "storage": "keychain" }
   ```
 
-  `key` は持たず、DidIdentity JSON を OS のキーチェーンに保存する(`github.com/zalando/go-keyring` を使用)。service は `tc-sign`、account は `<DID>@<鍵ストアディレクトリの絶対パスの SHA-256 先頭 16 桁の小文字16進>`。パスは `filepath.Abs` で正規化し、Windows では小文字に揃える。保存先のディレクトリや OS のユーザーを変えた場合は、移行または鍵の書き出し・取り込みが必要
+  `key` は持たず、DidIdentity JSON を OS のキーチェーンに保存する(`github.com/zalando/go-keyring` を使用)。service は `mistsign`、account は `<DID>@<鍵ストアディレクトリの絶対パスの SHA-256 先頭 16 桁の小文字16進>`。パスは `filepath.Abs` で正規化し、Windows では小文字に揃える。保存先のディレクトリや OS のユーザーを変えた場合は、移行または鍵の書き出し・取り込みが必要
 
   どちらの方式でも `did` と `createdAt` はパスワードなしで表示するための平文の写しで、読み出した鍵文書と一致しなければエラー。不明な `storage` は拒否する
 - `delegation.json`: リンク済みの DelegationV1(公開情報なので平文)
 - `--force` で鍵を置き換えるときは、旧 `identity.json` を `identity.json.bak-<UTC時刻>`、旧 `delegation.json` を `delegation.json.bak-<UTC時刻>` に退避する(旧委任は旧 DID 向けなので新しい鍵では使えない)。キーチェーンの旧エントリは削除しない。同じ DID で異なる `createdAt` の鍵文書を再取り込みするときも、退避ファイルから参照されるエントリを上書きしない
-- 同時更新の排他には `.lock` を `O_EXCL` で作る。強制終了で残った場合は、エラー文で「他の tc-sign が動いていなければ <パス> を削除してください」と案内する
+- 同時更新の排他には `.lock` を `O_EXCL` で作る。強制終了で残った場合は、エラー文で「他の mistsign が動いていなければ <パス> を削除してください」と案内する
 - 保存方式を移行するときも `.lock` を保持する。キーチェーンへの移行は既存の鍵を復号し、キーチェーンへ保存してから `identity.json` を置き換える。パスワード方式への移行はキーチェーンから読み出して新しいパスワードで暗号化し、`identity.json` の置き換えを完了してから旧エントリを削除する。DID・作成日時・`delegation.json` は保持する。置き換え後にエントリの削除が失敗した場合は、移行済みで旧エントリが残ったことをエラーとして案内する。同じ DID の鍵を再取り込みしてキーチェーンエントリを共有していた場合は、その DID の退避ファイルもエントリ削除後は参照できなくなる(鍵自体は移行後の `identity.json` に保存されている)
 - 鍵文書・委任・mistl の書き出しファイルなど、取り込む入力はファイル・標準入力とも 64 KiB までしか読まない(超えたらエラー)
 
 ## 4. コマンド
 
-オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`key storage` のオプションは保存方式の前後どちらにも指定できます。`-` で始まる入力名には `--` を付けます。`sign` `verify` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
+オプションは入力パスより前に置きます(sera と同じ `flag` の挙動)。`key storage` のオプションは保存方式の前後どちらにも指定できます。`-` で始まる入力名には `--` を付けます。`sign` `verify` `inspect` `request` `identity` `timestamp` `key` `help` `version` という名前のファイルは `./sign` のようにパスで指定します。
 
 | コマンド | 動作 |
 |---|---|
-| `tc-sign [-o 出力] [--comment 文] [--password-file F] 入力` | 自動判定。入力が署名ファイルなら検証、それ以外は署名 |
-| `tc-sign sign [-o 出力.tcsig] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots F] [--password-file F] 入力` | 署名。既定の出力は `<入力>.tcsig`。既存の出力先は上書きしない。`--timestamp` で時刻証明も取得し `<出力>.tst` に保存(§7.1。ネットワークに接続する。URL は `--tsa` か `TC_SIGN_TSA`) |
-| `tc-sign verify [--sig 署名ファイル] [--expect DID] [--signers F] [--name 名前] [--timestamp-file F] [--require-timestamp] [--tsa-roots F] [--revocations F ...] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig`。時刻証明は `--timestamp-file` か、なければ `<署名ファイル>.tst` を読む。ネットワークには接続しない(§7) |
-| `tc-sign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
-| `tc-sign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |
-| `tc-sign key generate [--force] [--storage auto\|keychain\|password] [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
-| `tc-sign key show [--json]` | DID、作成日時(不明なら省略)、保存方式、リンク中の root と有効期限を表示。パスワード不要。JSON では `storage` に `keychain` または `password` を出力 |
-| `tc-sign key did` | DID だけを 1 行で出力(`mistl key delegate --leaf "$(tc-sign key did)"` 用) |
-| `tc-sign key import [--force] [--storage auto\|keychain\|password] [--password-file F] [--import-passphrase-file F] ファイル\|-` | 鍵の取り込み。形式は自動判定: (a) DidIdentity JSON(mistseed / tc-storage)、(b) `mistl key export` の EncryptedPayload(トップレベルに `cipherText`。互換のため `{did, envelope}` の形も受け付け、その場合は `did` と鍵の一致を確認。パスフレーズは対話入力か `--import-passphrase-file`)、(c) mistl の `key.pkcs8.b64`(base64 の PKCS#8 1 行)。取り込み後は指定された保存方式で保存 |
-| `tc-sign key export [-o 出力] [--password-file F] [--export-passphrase-file F]` | `mistl key import` で読める EncryptedPayload(平文は seed のみ v1 の PKCS#8 を持つ DidIdentity)を書き出す。パスフレーズは 8 文字以上、対話時は 2 回入力。`-o` 省略時は標準出力 |
-| `tc-sign key storage keychain\|password [--password-file F]` | 保存方式を移行(§3)。`keychain` へは既存のパスワード、`password` へは新しいパスワードを指定する。既にその方式なら案内を表示して終了 |
-| `tc-sign key link ファイル\|-` | `mistl key delegate --leaf <自分のDID>` の出力(DelegationV1)を `delegation.json` に保存。leaf が自分の DID であり、現在時刻で規則 1〜8 を満たすことを確認 |
-| `tc-sign key unlink` | `delegation.json` を削除 |
-| `tc-sign key delegate --leaf DID [--ttl 60d] [--password-file F]` | 自分の鍵を root として、ブラウザアプリなどの leaf に委任を発行し JSON を標準出力へ(mistseed の `saveDelegation` に渡せる形)。ttl は mistl と同じく数値(日)または s/m/h/d 接尾辞、範囲 1〜365 日 |
-| `tc-sign version` / `help` | |
+| `mistsign [-o 出力] [--comment 文] [--password-file F] 入力` | 自動判定。入力が署名ファイルなら検証、それ以外は署名 |
+| `mistsign sign [-o 出力.tcsig] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots F] [--password-file F] 入力` | 署名。既定の出力は `<入力>.tcsig`。既存の出力先は上書きしない。`--timestamp` で時刻証明も取得し `<出力>.tst` に保存(§7.1。ネットワークに接続する。URL は `--tsa` か `MISTSIGN_TSA`) |
+| `mistsign verify [--sig 署名ファイル] [--expect DID] [--signers F] [--name 名前] [--timestamp-file F] [--require-timestamp] [--tsa-roots F] [--revocations F ...] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig`。時刻証明は `--timestamp-file` か、なければ `<署名ファイル>.tst` を読む。ネットワークには接続しない(§7) |
+| `mistsign inspect [--json] 署名ファイル` | 対象ファイルを読まずに署名ファイルの中身を表示する。形式と電子署名(署名ファイル自身との一致)は確かめ、壊れていれば終了コード 2。対象ファイルとの一致・時刻証明・失効・本人確認は確かめない。委任は署名者が申告した署名日時で有効かを表示する |
+| `mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 期間] [--media-type 種類] [-o 出力] 入力` | 署名依頼。mistsign の `docs/AGREEMENT.md` の提案 `mistsign:agreement` v1(未署名)を `<入力>.msagreement` に書き出し、合意 ID を表示する。当事者は自分(`requester`、proposer)と `--to`(`signer`)、成立条件は `{"mode":"roles","required":{"signer":<人数>}}`、`timePolicy` は `self-declared-ok`。条件は既定で対象ファイル(`{"mode":"subject","subjectId":"document"}`)、`--terms` で inline の text/plain。用途の既定は `mistsign:contract`。nonce は 16 byte の乱数。正規化は stablejson(§1)で、mistsign の §3.1 の例の合意 ID と一致することをテストで確かめる |
+| `mistsign identity [--json]` | 自分の DID を表示する(`key show` と同じ内容) |
+| `mistsign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
+| `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |
+| `mistsign key generate [--force] [--storage auto\|keychain\|password] [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
+| `mistsign key show [--json]` | DID、作成日時(不明なら省略)、保存方式、リンク中の root と有効期限を表示。パスワード不要。JSON では `storage` に `keychain` または `password` を出力 |
+| `mistsign key did` | DID だけを 1 行で出力(`mistl key delegate --leaf "$(mistsign key did)"` 用) |
+| `mistsign key import [--force] [--storage auto\|keychain\|password] [--password-file F] [--import-passphrase-file F] ファイル\|-` | 鍵の取り込み。形式は自動判定: (a) DidIdentity JSON(mistseed / tc-storage)、(b) `mistl key export` の EncryptedPayload(トップレベルに `cipherText`。互換のため `{did, envelope}` の形も受け付け、その場合は `did` と鍵の一致を確認。パスフレーズは対話入力か `--import-passphrase-file`)、(c) mistl の `key.pkcs8.b64`(base64 の PKCS#8 1 行)。取り込み後は指定された保存方式で保存 |
+| `mistsign key export [-o 出力] [--password-file F] [--export-passphrase-file F]` | `mistl key import` で読める EncryptedPayload(平文は seed のみ v1 の PKCS#8 を持つ DidIdentity)を書き出す。パスフレーズは 8 文字以上、対話時は 2 回入力。`-o` 省略時は標準出力 |
+| `mistsign key storage keychain\|password [--password-file F]` | 保存方式を移行(§3)。`keychain` へは既存のパスワード、`password` へは新しいパスワードを指定する。既にその方式なら案内を表示して終了 |
+| `mistsign key link ファイル\|-` | `mistl key delegate --leaf <自分のDID>` の出力(DelegationV1)を `delegation.json` に保存。leaf が自分の DID であり、現在時刻で規則 1〜8 を満たすことを確認 |
+| `mistsign key unlink` | `delegation.json` を削除 |
+| `mistsign key delegate --leaf DID [--ttl 60d] [--password-file F]` | 自分の鍵を root として、ブラウザアプリなどの leaf に委任を発行し JSON を標準出力へ(mistseed の `saveDelegation` に渡せる形)。ttl は mistl と同じく数値(日)または s/m/h/d 接尾辞、範囲 1〜365 日 |
+| `mistsign version` / `help` | |
 
 ### 自動判定
 
@@ -155,6 +158,8 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `cmd/tc-sign/main.go` | 引数解析とコマンド振り分け、usage、version、入出力 |
 | `internal/didkey/didkey.go` | base58btc(依存なしで実装。デコード前に長さ 56 を確認)、did:key ⇔ 公開鍵、共有する鍵の型 |
 | `internal/stablejson/stablejson.go` | 安定文字列化(JS 互換の文字列・数値表記) |
+| `internal/agreement/` | 署名依頼(`mistsign:agreement` v1 の提案)の作成と合意 ID の計算 |
+| `internal/envvar/` | 環境変数 `MISTSIGN_*` の読み込み(未設定なら旧名 `TC_SIGN_*`) |
 | `internal/sign/wire.go` | wire の署名・検証 |
 | `internal/sign/delegation.go` | DelegationV1 の発行・検証、ttl 解析 |
 | `internal/sign/sign.go` | 署名ファイルの作成・検証、ファイルのハッシュ |
@@ -169,15 +174,15 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `internal/timestamp/` | RFC 3161 の要求の作成・送信(`request.go`)、TimeStampToken の検証(`verify.go`、CMS / TSTInfo の解析は `encoding/asn1`)、信頼するルート証明書の読み込み(`roots.go`。組み込みのルートは持たない) |
 | `internal/sign/revocation.go` | 失効文書の作成・検証、署名への適用 |
 | `internal/sign/signers.go` | 署名者の一覧の読み込みと照合 |
-| 各パッケージの `*_test.go` | ロジックのテスト。CLI の動作を含むテストは `cmd/tc-sign` に置く |
+| 各パッケージの `*_test.go` | ロジックのテスト。CLI の動作を含むテストは `cmd/mistsign` に置く |
 
 署名処理は鍵ストアに依存せず、鍵の型は `didkey.Identity` で共有します。鍵ストアは委任の保存時に署名パッケージの委任フィールド抽出を利用します。
 
 CLI のビルド・インストールはリポジトリのルートディレクトリで実行します。
 
 ```powershell
-go build -o tc-sign.exe ./cmd/tc-sign
-go install ./cmd/tc-sign
+go build -o mistsign.exe ./cmd/mistsign
+go install ./cmd/mistsign
 ```
 
 直接依存は `filippo.io/age`、`golang.org/x/term`、`github.com/zalando/go-keyring` とします。
@@ -198,7 +203,7 @@ go install ./cmd/tc-sign
 - 鍵ストア: 誤パスワード、平文の DID・作成日時と鍵の不一致、旧形式の読み込み、不明な保存方式の拒否
 - キーチェーン: パスワード入力なしでの鍵の生成・署名・検証、`auto` のフォールバック、`--password-file` 指定時の保存方式、エントリ欠落・読み込み失敗、両方向の移行と DID・委任の保持、`--force` で旧エントリが残ること
 - `key export` → `key import` の往復(DID が保たれる)
-- 時刻証明(§7.1): テスト内で作るダミーの CA と TSA(`crypto/x509` で生成)で発行したトークンについて、あり・なし・改ざん、3 つの状態(なし・未確認・確認済み)の表示と `--json`、`--tsa-roots` と `TC_SIGN_TSA_ROOTS`、`--require-timestamp`。脆弱になりやすい 4 つの検査は、それぞれ専用のテストで「検査を外すと通ってしまう入力」が拒否されることを確かめる
+- 時刻証明(§7.1): テスト内で作るダミーの CA と TSA(`crypto/x509` で生成)で発行したトークンについて、あり・なし・改ざん、3 つの状態(なし・未確認・確認済み)の表示と `--json`、`--tsa-roots` と `MISTSIGN_TSA_ROOTS`、`--require-timestamp`。脆弱になりやすい 4 つの検査は、それぞれ専用のテストで「検査を外すと通ってしまう入力」が拒否されることを確かめる
   - 検査 1(ハッシュ): 署名ファイルの署名対象を変えたもの、messageImprint を別の値にして署名し直したトークン、ハッシュ方式が SHA-1 のトークン、messageDigest 属性が eContent と合わないトークン。逆に、署名ファイルの改行を CRLF にしたものやインデントを変えたものは、対象ハッシュが変わらず確認済みのままであること
   - 署名属性の符号化し直し: 受け取った `[0]` の先頭のタグだけを `0x31` に置き換えること、並べ替えないこと(DER の順に並んでいない署名属性に署名したトークンが通り、並べ替えたバイト列では通らないこと)を専用のテストで確かめる
   - 対応外の方式(SHA-1、RSA 1024 bit、Ed25519 の TSA など)のトークンを拒否すること
@@ -212,11 +217,11 @@ go install ./cmd/tc-sign
 - 失効(§7.2): 失効前の時刻証明付き署名は有効、失効後の時刻証明付き署名と時刻証明なし・未確認の署名は終了コード 2、別の root の失効文書は適用されない、委任なしで署名した失効済みの鍵には注意が出て有効のまま、失効文書の改ざん・署名者の不一致は終了コード 1、複数の失効文書で最も早い失効時刻が使われる、`key revoke --from` の引き継ぎ
 - 署名者の一覧(§7.3): 一覧にある署名者は名前を表示、一覧にない署名者は終了コード 2、`root` 行で委任された leaf の署名が同じ名前になること、`root` のない行では委任の署名が合わないこと、`valid-after` / `valid-before` の境界、`types`(省略時は `tc-sign:signature` だけ)、`--name`、引用符とコメント、不明なオプションは終了コード 1、一覧も `--expect` もないと未確認の注意
 - 検証の中核は現在時刻を引数で受け取り、テストは固定の時刻で行う。テストはネットワークに接続しない(TSA への要求は `httptest` のサーバーで確認)
-- テストは `t.TempDir()` と `TC_SIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。キーチェーンは `keyring.MockInit()` / `keyring.MockInitWithError()` を使い、実際の OS キーチェーンには触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
+- テストは `t.TempDir()` と `MISTSIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。キーチェーンは `keyring.MockInit()` / `keyring.MockInitWithError()` を使い、実際の OS キーチェーンには触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
 
 ## 7. 信頼の土台(時刻証明・失効・署名者の一覧)
 
-想定する利用者(個人・フリーランス・業務委託・小さな会社と、その人たちが動かす AI エージェント)では、次の 2 点が問題になります。tc-sign は「誰が出したか」「改ざんされていないか」を示す道具で、第三者が発行元を確認する仕組みは持ちません(契約締結用の電子署名サービスの代わりにはしない)。
+想定する利用者(個人・フリーランス・業務委託・小さな会社と、その人たちが動かす AI エージェント)では、次の 2 点が問題になります。mistsign は「誰が出したか」「改ざんされていないか」を示す道具で、第三者が発行元を確認する仕組みは持ちません(契約締結用の電子署名サービスの代わりにはしない)。
 
 - leaf 鍵(特にエージェントの鍵)は漏れやすい。漏れた鍵で `signedAt` を過去に偽れば、委任の期限後も「期限内の署名」を作れてしまう
 - 検証する側が署名者と面識がなく、DID の文字列だけでは誰の署名か判断できない
@@ -263,18 +268,18 @@ go install ./cmd/tc-sign
 
 - 中身は RFC 3161 の TimeStampToken(CMS ContentInfo の DER)そのもの
 - 証明の対象(対象ハッシュ)は、**`signature` を含む署名ファイル全体を安定文字列化した UTF-8 の SHA-256**。`.tcsig` は整形した JSON なので、Git の改行変換やエディタの保存で改行やインデントが変わることがある。署名の検証は再文字列化するので書式を問わないが、バイト列を対象にすると時刻証明だけが一致しなくなり、ルート証明書を渡した検証で正しい署名が無効になる。安定文字列化の結果は書式によらず一つに決まるので、これを対象にする(署名ファイルは §2 の検査を通ったものだけを扱うので、文字と数値の表記も一つに決まる)
-- 対象ハッシュは `tc-sign timestamp --digest 署名ファイル` で 16 進で表示できる(ネットワークに接続しない)。標準の形式なので、`openssl ts -verify -digest <対象ハッシュ> -in 署名.tcsig.tst -token_in -CAfile ルート.pem` でも確認できる(README に手順を書く)
+- 対象ハッシュは `mistsign timestamp --digest 署名ファイル` で 16 進で表示できる(ネットワークに接続しない)。標準の形式なので、`openssl ts -verify -digest <対象ハッシュ> -in 署名.tcsig.tst -token_in -CAfile ルート.pem` でも確認できる(README に手順を書く)
 - 既定の名前は `<署名ファイル>.tst`(例: `report.pdf.tcsig.tst`)。最大 64 KiB
 - `.tcsig` には時刻証明の有無を書かない(署名後に得るものなので書けない)
 
 #### 取得(署名する側。ネットワークに接続する)
 
-- `tc-sign sign --timestamp 入力`: 署名ファイルを作ったあと、書き出す前に TSA に要求する。応答を検証してから、`.tcsig` と `.tst` を両方とも排他的に書き出す。どちらかの出力先が既にあれば、要求する前にエラーにする
-- `tc-sign timestamp [-o 出力] 署名ファイル`: 既存の署名ファイルに時刻証明を取得する。証明される時刻は取得した時点なので、署名直後に取るよう README で案内する
-- TSA の URL は `--tsa URL` か環境変数 `TC_SIGN_TSA` で指定する(`--tsa` を優先)。**既定の URL は組み込まない。** 無料の公開 TSA は可用性の保証がないものが多く、組み込むとその運営者に依存するため。どちらもなければエラーにする。README には設定例として公開 TSA を 2 つ挙げ、可用性の保証がないことを添える
+- `mistsign sign --timestamp 入力`: 署名ファイルを作ったあと、書き出す前に TSA に要求する。応答を検証してから、`.tcsig` と `.tst` を両方とも排他的に書き出す。どちらかの出力先が既にあれば、要求する前にエラーにする
+- `mistsign timestamp [-o 出力] 署名ファイル`: 既存の署名ファイルに時刻証明を取得する。証明される時刻は取得した時点なので、署名直後に取るよう README で案内する
+- TSA の URL は `--tsa URL` か環境変数 `MISTSIGN_TSA` で指定する(`--tsa` を優先)。**既定の URL は組み込まない。** 無料の公開 TSA は可用性の保証がないものが多く、組み込むとその運営者に依存するため。どちらもなければエラーにする。README には設定例として公開 TSA を 2 つ挙げ、可用性の保証がないことを添える
 - 要求は `application/timestamp-query` の HTTP POST。**送るのは対象ハッシュ(SHA-256 の値)だけで、ファイルの内容・ファイル名・コメントは送らない**(README に明記)。`certReq = true`、64 bit の乱数 nonce を付ける。応答は 64 KiB まで、タイムアウトは 30 秒、リダイレクトは追わない。トークン自体が署名されているので `http://` の TSA も使える
-- 応答の検証: status が granted、nonce が要求と一致、下の検査 1・2・5。信頼するルート証明書(`--tsa-roots` か `TC_SIGN_TSA_ROOTS`)があれば検査 3・4 も行う
-- **取得に失敗したときは署名全体を失敗(終了コード 1)にし、何も書き出しません。** 時刻証明を明示的に求めた利用者(特に無人で動くエージェント)が、警告を見落として時刻証明のない署名を配ってしまうのを防ぐためです。エラー文で、時間をおいて再実行するか、`--timestamp` を外して署名し、後で `tc-sign timestamp` を使う(証明される時刻は遅くなる)よう案内します
+- 応答の検証: status が granted、nonce が要求と一致、下の検査 1・2・5。信頼するルート証明書(`--tsa-roots` か `MISTSIGN_TSA_ROOTS`)があれば検査 3・4 も行う
+- **取得に失敗したときは署名全体を失敗(終了コード 1)にし、何も書き出しません。** 時刻証明を明示的に求めた利用者(特に無人で動くエージェント)が、警告を見落として時刻証明のない署名を配ってしまうのを防ぐためです。エラー文で、時間をおいて再実行するか、`--timestamp` を外して署名し、後で `mistsign timestamp` を使う(証明される時刻は遅くなる)よう案内します
 
 #### 時刻証明の検証
 
@@ -303,11 +308,11 @@ go install ./cmd/tc-sign
 
 #### 信頼するルート証明書
 
-検証する人が信頼する TSA のルート証明書を、`--tsa-roots ファイル` か環境変数 `TC_SIGN_TSA_ROOTS` で渡します。ファイルは PEM で、複数の証明書を含めてよい。どちらも OS のパス区切り(Windows は `;`、それ以外は `:`)で複数のファイルを並べられます。`--tsa-roots` があれば環境変数は使いません。ルート証明書を渡さない検証では日時の偽装が従来どおり通るので、検証する人が環境変数を一度設定すれば、以後は常に確認される状態にできるようにします。
+検証する人が信頼する TSA のルート証明書を、`--tsa-roots ファイル` か環境変数 `MISTSIGN_TSA_ROOTS` で渡します。ファイルは PEM で、複数の証明書を含めてよい。どちらも OS のパス区切り(Windows は `;`、それ以外は `:`)で複数のファイルを並べられます。`--tsa-roots` があれば環境変数は使いません。ルート証明書を渡さない検証では日時の偽装が従来どおり通るので、検証する人が環境変数を一度設定すれば、以後は常に確認される状態にできるようにします。
 
 **既定では何も信頼しません(ルート証明書を組み込まない)。** 理由:
 
-- 何を信頼するかは検証する人が決めることで、署名する側や tc-sign の配布者が決めるべきではない
+- 何を信頼するかは検証する人が決めることで、署名する側や mistsign の配布者が決めるべきではない
 - 公開 TSA は証明書を入れ替えることがあり(FreeTSA は 2026 年 3 月に旧証明書が失効)、組み込むとリリースのたびに追従が必要で、特定の運営者に依存する
 - 署名する側が `.tst` と一緒にルート証明書を渡しても信頼の根拠にならない(すり替えられる)
 
@@ -318,7 +323,7 @@ go install ./cmd/tc-sign
 | 状態 | `status` | 条件 | 判定時刻(§7.0) | 表示 |
 |---|---|---|---|---|
 | 時刻証明なし | `none` | `.tst` がない | `signedAt` | 「署名者の自己申告。時刻証明はありません」 |
-| 未確認 | `unverified` | `.tst` があるが、信頼するルート証明書が渡されていない | `signedAt` | 「時刻証明はありますが、信頼するルート証明書が指定されていないため確認していません」と、1 行の案内「確認するには --tsa-roots か環境変数 TC_SIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください」 |
+| 未確認 | `unverified` | `.tst` があるが、信頼するルート証明書が渡されていない | `signedAt` | 「時刻証明はありますが、信頼するルート証明書が指定されていないため確認していません」と、1 行の案内「確認するには --tsa-roots か環境変数 MISTSIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください」 |
 | 確認済み | `verified` | ルート証明書があり、上の検査 1〜6 をすべて満たす | T | 「時刻証明で確認: T、TSA: <証明書のサブジェクト>」 |
 
 - 未確認のときは、トークンの中身を解析しない(信頼できない入力から得た時刻を表示しないため)。終了コードは変えない
@@ -354,11 +359,11 @@ root の鍵で署名した Mist の署名付き wire です。
 - 失効は取り消せない。古い失効文書が渡されても結果が変わらないよう、失効は追加だけにする。新しい失効文書は以前の項目を含めて作る(`key revoke --from`)
 - 配布方法(自分のサイトに置く、メールで渡すなど)は利用者に任せる
 
-mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で効く P2P のブロードキャスト)とは別の形式にします。tc-sign の署名は後日オフラインで検証されるので、「いつから無効か」を文書に持たせ、ファイルとして渡せる必要があるためです。
+mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で効く P2P のブロードキャスト)とは別の形式にします。mistsign の署名は後日オフラインで検証されるので、「いつから無効か」を文書に持たせ、ファイルとして渡せる必要があるためです。
 
 #### 作成
 
-`tc-sign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]`
+`mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]`
 
 - 自分の鍵(root)で署名する。`--at` の既定は現在時刻。`--from` を指定すると、その文書(自分が発行したもので、署名が有効なもの)の項目を引き継いで追加する。同じ leaf が既にあれば、早いほうの `revokedAt` を残す
 - `-o` 省略時は標準出力。既存の出力先は上書きしない
@@ -375,9 +380,9 @@ mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で�
 
 `delegation` を外して署名し直された場合は失効が適用されませんが、上の注意が出ます。また署名は root に帰属しないので、`--expect <root>` や署名者の一覧の `root` 行(§7.3)で確認していれば無効になります。root の鍵自体の失効は扱いません(検証する人が一覧から外す運用とする)。
 
-**位置づけ**: 失効の開始時刻 `revokedAt` は root の自己申告で、過去の日時も指定できます。root が後から失効を出して、自分に不利な署名(時刻証明のない署名)を無効にすることもできます。どの失効文書を適用するかは検証する人が選ぶもので、tc-sign が自動で取得・適用することはありません。この点を README に書きます。
+**位置づけ**: 失効の開始時刻 `revokedAt` は root の自己申告で、過去の日時も指定できます。root が後から失効を出して、自分に不利な署名(時刻証明のない署名)を無効にすることもできます。どの失効文書を適用するかは検証する人が選ぶもので、mistsign が自動で取得・適用することはありません。この点を README に書きます。
 
-**ssh との違い**: `ssh-keygen -Y verify -r` の失効ファイルは検証する人のローカルの設定で、署名がなく、載った鍵は時刻に関係なく拒否されます。tc-sign の失効文書は root の持ち主が配布するものなので root の署名を付け、時刻証明で失効前と示せる署名は有効のまま残します(過去に正しく出した請求書などを無効にしないため)。
+**ssh との違い**: `ssh-keygen -Y verify -r` の失効ファイルは検証する人のローカルの設定で、署名がなく、載った鍵は時刻に関係なく拒否されます。mistsign の失効文書は root の持ち主が配布するものなので root の署名を付け、時刻証明で失効前と示せる署名は有効のまま残します(過去に正しく出した請求書などを無効にしないため)。
 
 ### 7.3 署名者の一覧(allowed signers)
 
@@ -409,10 +414,10 @@ sample-agent valid-before=2026-12-31T00:00:00Z,types="tc-sign:signature" did:key
 
 - 鍵の代わりに DID を書く(Mist の鍵の表し方)
 - 名前は 1 行に 1 つで、`user@domain` のパターンやワイルドカードを使わない。日本語の事業者名をそのまま書けるようにするため。複数の名前は複数行で書く
-- `cert-authority` の代わりに `root` とする。tc-sign は証明書ではなく DelegationV1 で委任するため。また ssh の CA 鍵と違い、tc-sign の root 鍵は持ち主が自分で署名にも使うので、`root` 行は root 自身の署名も認める
-- 時刻の形式は `YYYYMMDD` ではなく RFC 3339(か `YYYY-MM-DD`)で、常に UTC。ssh は既定で検証する端末のローカル時刻で解釈するが、tc-sign の他の時刻と揃え、検証する端末によって結果が変わらないようにする
+- `cert-authority` の代わりに `root` とする。mistsign は証明書ではなく DelegationV1 で委任するため。また ssh の CA 鍵と違い、mistsign の root 鍵は持ち主が自分で署名にも使うので、`root` 行は root 自身の署名も認める
+- 時刻の形式は `YYYYMMDD` ではなく RFC 3339(か `YYYY-MM-DD`)で、常に UTC。ssh は既定で検証する端末のローカル時刻で解釈するが、mistsign の他の時刻と揃え、検証する端末によって結果が変わらないようにする
 - 期間は検証時の現在時刻ではなく判定時刻(§7.0)で判定する(ssh は既定で現在時刻、`-O verify-time` で指定)。請求書などは数か月後に検証されるので、鍵を入れ替えた後も、期間内に出した署名を検証できるようにするため
-- `namespaces` の代わりに `types` とする(§7.5)。また ssh の `namespaces` は省略するとすべての名前空間を認めるが、tc-sign の `types` は省略すると `tc-sign:signature` だけを認める。省略時に全用途を認めると、フェーズ 4 で新しい `type`(検収など)を足したときに、既存の一覧がその用途まで認めてしまうため
+- `namespaces` の代わりに `types` とする(§7.5)。また ssh の `namespaces` は省略するとすべての名前空間を認めるが、mistsign の `types` は省略すると `tc-sign:signature` だけを認める。省略時に全用途を認めると、フェーズ 4 で新しい `type`(検収など)を足したときに、既存の一覧がその用途まで認めてしまうため
 
 ### 7.4 表示と `--json` の追加
 
@@ -437,10 +442,10 @@ sample-agent valid-before=2026-12-31T00:00:00Z,types="tc-sign:signature" did:key
 
 ### 7.5 用途の区別(名前空間)
 
-ssh の署名は名前空間(`-n file` など)を持ち、ある用途の署名を別の用途に流用できないようにしています。tc-sign では **署名ファイルに用途のフィールドを足さず、Mist の慣例どおり `type` で用途を区別します。**
+ssh の署名は名前空間(`-n file` など)を持ち、ある用途の署名を別の用途に流用できないようにしています。mistsign では **署名ファイルに用途のフィールドを足さず、Mist の慣例どおり `type` で用途を区別します。**
 
 - Mist の wire は `type`(`tc-chat:post`、`tc-bot:delivery` など)で種類を分け、`type` も署名対象なので、別の種類の署名には流用できない。mistl も、権限の文書(`t`)に `type` があれば拒否するなど、種類ごとに形を分けている
-- 用途ごとに `type` を分ければ、古い tc-sign は知らない `type` を「形式が不正」として拒否するので、安全側に倒れる。任意のフィールドを足す方式では、古い検証者はそのフィールドを無視して受理してしまい、v=1 との互換のため必須にもできない
+- 用途ごとに `type` を分ければ、古い mistsign は知らない `type` を「形式が不正」として拒否するので、安全側に倒れる。任意のフィールドを足す方式では、古い検証者はそのフィールドを無視して受理してしまい、v=1 との互換のため必須にもできない
 - フェーズ 4 の検収や署名依頼は、意味の異なる行為なので `tc-sign:acceptance` のように別の `type` として定義する。`verify` が受け付ける `type` は既定で `tc-sign:signature` だけとする
 - 一覧の `types` オプションで、鍵ごとに認める用途を絞れる(ssh の `namespaces` に相当)。例えば、エージェントの鍵には検収の署名を認めない、と書ける
 
@@ -450,16 +455,16 @@ ssh の署名は名前空間(`-n file` など)を持ち、ある用途の署名�
 
 DID の持ち主をドメインで確かめる仕組みの案です。独自の置き場所は作らず、**did:web の DID 文書(`https://<ドメイン>/.well-known/did.json`)に相乗りします。**
 
-- did:web は W3C CCG の DID メソッドで、ドメインの持ち主が静的ファイルを置くだけで運用でき、既存の DID リゾルバや検証ツールと共存できる。tc-sign の署名鍵は did:key のまま変えず、did:web の文書を「ドメイン → did:key」の対応表として使う
-- 照合: `tc-sign verify --domain example.com --online`。`did.json` の `id` が `did:web:example.com` であること、`verificationMethod` に署名者(帰属先か leaf)と同じ Ed25519 公開鍵(`Multikey` / `Ed25519VerificationKey2020` の `publicKeyMultibase`、または `JsonWebKey` の OKP Ed25519)があり、それが `assertionMethod`(署名・主張のための関係)から参照されていること。一致すれば「example.com が公開している鍵」と表示し、しなければ無効(2)。§7.3 の `root` と同じく、委任の root が載っていれば委任された leaf も認める
+- did:web は W3C CCG の DID メソッドで、ドメインの持ち主が静的ファイルを置くだけで運用でき、既存の DID リゾルバや検証ツールと共存できる。mistsign の署名鍵は did:key のまま変えず、did:web の文書を「ドメイン → did:key」の対応表として使う
+- 照合: `mistsign verify --domain example.com --online`。`did.json` の `id` が `did:web:example.com` であること、`verificationMethod` に署名者(帰属先か leaf)と同じ Ed25519 公開鍵(`Multikey` / `Ed25519VerificationKey2020` の `publicKeyMultibase`、または `JsonWebKey` の OKP Ed25519)があり、それが `assertionMethod`(署名・主張のための関係)から参照されていること。一致すれば「example.com が公開している鍵」と表示し、しなければ無効(2)。§7.3 の `root` と同じく、委任の root が載っていれば委任された leaf も認める
 - 失効文書の置き場所は `service`(種類 `TcSignRevocationList`)で示し、同時に取得して §7.2 の規則で適用する
 - ネットワークへの接続は `--online` を付けたときだけ。HTTPS のみ、リダイレクトは同じドメイン内だけ、応答は 64 KiB まで、タイムアウトあり
 - 取得した時点の内容を確かめるだけで、過去に載っていたことは証明しない(did:web には履歴がない)。表示で明示する
-- A2A の Agent Card(`https://<ドメイン>/.well-known/agent-card.json`)は、エージェントの接続先と能力を説明する文書で、DID のフィールドを持たず、署名は JWS(RFC 8785 の JCS で正規化)と JWK で行う。組織の署名鍵の置き場所としては使わず、フェーズ 3 で「このエージェントの leaf DID」を `capabilities.extensions` の拡張として Agent Card に載せる形を検討する(Agent Card から did:web / did:key を辿れるようにし、逆向きは tc-sign 側の文書で示す)
+- A2A の Agent Card(`https://<ドメイン>/.well-known/agent-card.json`)は、エージェントの接続先と能力を説明する文書で、DID のフィールドを持たず、署名は JWS(RFC 8785 の JCS で正規化)と JWK で行う。組織の署名鍵の置き場所としては使わず、フェーズ 3 で「このエージェントの leaf DID」を `capabilities.extensions` の拡張として Agent Card に載せる形を検討する(Agent Card から did:web / did:key を辿れるようにし、逆向きは mistsign 側の文書で示す)
 
 ## 8. 今後の予定
 
-- フェーズ 2: LICENSE、CI、ビルド済みバイナリのリリース(tc-sign 自身で署名)、インストール不要の検証ページ。設計は §9
+- フェーズ 2: LICENSE、CI、ビルド済みバイナリのリリース(mistsign 自身で署名)、インストール不要の検証ページ。設計は §9
 - フェーズ 3: `sign --json`、標準入力やファイル以外への署名、人かエージェントかの区別、公開パッケージと MCP サーバー。エージェントの種別や用途の範囲を root が証明する文書を設計するときは、UCAN の Delegation 仕様の権限の表し方(対象、コマンド、ポリシーの組と、委任のたびに範囲を狭めていく考え方)を手本にする。Mist エコシステムには、同じ考え方の mistl の権限の委任(`mistl-cap-v1`: `svc` / `act` / `res`、`prf` による連鎖と範囲の縮小)があるので、形式はこれと揃える方向で検討する
 - フェーズ 4: 同じファイルへの追署名(納品者の署名と発注者の検収の署名)、署名依頼のファイル形式(Discord に依存しない)。用途は §7.5 のとおり `type` で区別する
 
@@ -469,11 +474,11 @@ Go 実装を基準とする言語非依存の互換テスト用 JSON を [`testd
 
 ## 9. フェーズ 2(配布と、インストール不要の検証)
 
-検証する側(発注者など、非エンジニアが多い)が何もインストールせずに署名を確かめられるようにし、署名する側がビルドなしで tc-sign を入手できるようにします。§1 の互換の前提、既存の `.tcsig` の検証結果、終了コードの意味は変えません。
+検証する側(発注者など、非エンジニアが多い)が何もインストールせずに署名を確かめられるようにし、署名する側がビルドなしで mistsign を入手できるようにします。§1 の互換の前提、既存の `.tcsig` の検証結果、終了コードの意味は変えません。
 
 ### 9.1 LICENSE と依存のライセンス
 
-tc-sign のライセンスは Mozilla Public License 2.0 とします。tik-choco の他のリポジトリに合わせたもので、特に互換の正本である mistl / mistseed(と mistan)が MPL-2.0 です。MPL-2.0 はファイル単位のコピーレフトで、許容型のライセンスのコードと組み合わせて配布できます。
+mistsign のライセンスは Mozilla Public License 2.0 とします。tik-choco の他のリポジトリに合わせたもので、特に互換の正本である mistl / mistseed(と mistan)が MPL-2.0 です。MPL-2.0 はファイル単位のコピーレフトで、許容型のライセンスのコードと組み合わせて配布できます。
 
 依存(`go list -deps` で Windows / macOS / Linux のビルドに入るもの)はすべて、出典の表示を条件に再配布を認める許容型のライセンスです。
 
@@ -491,7 +496,7 @@ BSD と MIT は、バイナリで配布するときも著作権表示とライ�
 
 ### 9.2 CI(GitHub Actions)
 
-- `push` と `pull_request` のたびに、Windows / macOS / Linux で `gofmt -l .` が空であること、`go vet ./...`、`go test ./...`、`go build ./cmd/tc-sign` を実行する(`just check` 相当。`just check` にも gofmt の検査 `just fmt-check` を加える)。Go は最新の安定版を使い、Linux では `go.mod` に書いた最小の版でも同じ検査をする
+- `push` と `pull_request` のたびに、Windows / macOS / Linux で `gofmt -l .` が空であること、`go vet ./...`、`go test ./...`、`go build ./cmd/mistsign` を実行する(`just check` 相当。`just check` にも gofmt の検査 `just fmt-check` を加える)。Go は最新の安定版を使い、Linux では `go.mod` に書いた最小の版でも同じ検査をする
 - ファジング(`FuzzVerify`、`FuzzParseSigners`、`FuzzParseRevocation`)は Linux だけで各 30 秒。ファジングの結果は OS に依存しない解析処理なので、3 つの OS で重ねて回すより時間を節約する
 - WASM: Linux で `GOOS=js GOARCH=wasm` のテストと、CLI と WASM の結果の比較(§9.4「テスト」)を Node で実行する。検証ページのテストは Playwright で Chromium・Firefox・WebKit の 3 つで実行する(§9.4)。使う道具は `actions/setup-node` と、版を固定した `@playwright/test` だけ
 - テストはネットワークに接続しない。モジュールと Go の取得はテストの前の手順で行う
@@ -522,7 +527,7 @@ func Verify(in Input) (Result, error)
 - 対象ファイルは `io.Reader` として 1 MiB ずつ読みながら SHA-256 を計算し、全体をメモリに載せない。記録されたサイズを超えた時点で読むのをやめ、「サイズが一致しない」とする(巨大なファイルを最後まで読まない)
 - 対象ファイルを開くのは、署名ファイルの形式・署名の検査が通った後にする。いまの `VerifyFile` と同じく、署名ファイルが壊れていれば対象ファイルがなくても「無効」(2)になり、エラーの優先順位も変わらない
 - ルート証明書はバイト列で受け取る `timestamp.ParseRoots(pems [][]byte)` を追加し、既存の `LoadRoots(paths)` はファイルを読んでこれを呼ぶだけにする
-- TSA への要求(`timestamp.Request`、`net/http` を使う)は `internal/timestamp` に残し、`request.go` にビルド制約 `!js` を付ける。WASM のビルドでは代わりに `request_js.go` の `Request`(常にエラーを返す)を使い、`net/http` を含めない。別のパッケージに移すと、既存のテスト `TestRequest` が同じパッケージの関数を修飾なしで呼んでいるため既存のテストを書き換える必要があるので、移さない。`request_js.go` の `client` 引数は `any` にして `net/http` の型に依存させず、既存のテストを変えずにビルドできるようにした。`tc-sign.wasm` は 8,639,874 バイトから 8,256,959 バイト(gzip で 2,341,827 バイトから 2,241,220 バイト)に小さくなった
+- TSA への要求(`timestamp.Request`、`net/http` を使う)は `internal/timestamp` に残し、`request.go` にビルド制約 `!js` を付ける。WASM のビルドでは代わりに `request_js.go` の `Request`(常にエラーを返す)を使い、`net/http` を含めない。別のパッケージに移すと、既存のテスト `TestRequest` が同じパッケージの関数を修飾なしで呼んでいるため既存のテストを書き換える必要があるので、移さない。`request_js.go` の `client` 引数は `any` にして `net/http` の型に依存させず、既存のテストを変えずにビルドできるようにした。`mistsign.wasm` は 8,639,874 バイトから 8,256,959 バイト(gzip で 2,341,827 バイトから 2,241,220 バイト)に小さくなった
 - 既存のテストは変更せずに通す。`sign.Verify` 自体のテストは、メモリ上のバイト列だけで行うものを追加する
 
 ### 9.4 インストール不要の検証ページ
@@ -548,23 +553,23 @@ func Verify(in Input) (Result, error)
 
 - CLI と同じコンパイラ・ランタイム・標準ライブラリで動くので、判定の食い違いが起きる余地がいちばん小さい。TinyGo はランタイム(`reflect`、マップ、GC)を独自に実装していて、標準ライブラリの対応にも欠けがあり、今回は動いても今後の Go の更新で差が出るおそれがある。署名の検証では、大きさより判定の一致を優先する
 - 既存のテストをそのまま `GOOS=js GOARCH=wasm` で実行でき、CI に別の道具を足さずに済む
-- 大きさは、実際のページの `tc-sign.wasm` で 8.6 MB(gzip で 2.4 MB)。初回だけの読み込みで、以後はブラウザのキャッシュが効く。速さは、数百 MB のファイルでも数秒の差にとどまる
+- 大きさは、実際のページの `mistsign.wasm` で 8.6 MB(gzip で 2.4 MB)。初回だけの読み込みで、以後はブラウザのキャッシュが効く。速さは、数百 MB のファイルでも数秒の差にとどまる
 
 #### 構成
 
 | ファイル | 内容 |
 |---|---|
-| `cmd/tc-sign-wasm/main.go` | `GOOS=js` のときだけビルドする入口。`tcSignVerify(要求)` を JavaScript に公開し、`sign.Verify` を呼んで、結果の JSON と表示文言を返す |
+| `cmd/mistsign-wasm/main.go` | `GOOS=js` のときだけビルドする入口。`tcSignVerify(要求)` を JavaScript に公開し、`sign.Verify` を呼んで、結果の JSON と表示文言を返す |
 | `internal/sign/explain.go` | 検証ページの総合結果と表示文言を `Result` から組み立てる(Go のテストで文言を確かめられるようにするため。CLI の表示は変えない) |
 | `web/index.html`、`web/app.js`、`web/worker.js`、`web/style.css` | 検証ページ。外部のスクリプト、フォント、画像、解析ツールは読み込まない |
 | `web/e2e/` | Playwright のテスト(§9.4「テスト」) |
 | `.github/workflows/pages.yml` | main への push で、検証ページをビルドして GitHub Pages(`https://tik-choco.github.io/tc-sign/`)に公開する。公開物の SHA-256 の一覧(`web-SHA256SUMS`)を成果物にも残す。権限は、ビルドが `contents: read`、公開が `pages: write` と `id-token: write` だけ |
 
-`just web` で `web/dist/` に、ページ一式・`tc-sign.wasm`・ビルドに使った Go の `wasm_exec.js`・`LICENSE`・`THIRD_PARTY_NOTICES` をまとめる(`web/dist/` はコミットしない)。
+`just web` で `web/dist/` に、ページ一式・`mistsign.wasm`・ビルドに使った Go の `wasm_exec.js`・`LICENSE`・`THIRD_PARTY_NOTICES` をまとめる(`web/dist/` はコミットしない)。
 
 #### 読み込みと Worker
 
-1. ページが `tc-sign.wasm` を取得して `WebAssembly.compileStreaming` でコンパイルする。あわせて `wasm_exec.js` と `worker.js` の本文を取得する(取得はすべて同じサイトから。読み込みが終わった後は通信しない)
+1. ページが `mistsign.wasm` を取得して `WebAssembly.compileStreaming` でコンパイルする。あわせて `wasm_exec.js` と `worker.js` の本文を取得する(取得はすべて同じサイトから。読み込みが終わった後は通信しない)
 2. 2 つの本文をつないだ `Blob` から `blob:` の URL を作り、Worker を起動する。Worker には、コンパイル済みの `WebAssembly.Module` を `postMessage` で渡す。Worker は渡された Module を実体化するだけで、**通信を一切必要としない**
 3. 検証のたびに、ページは選ばれた `File` を Worker に渡す(`File` はコピーされず、参照だけが渡る)。Worker は `FileReaderSync` で 4 MiB ずつ読んで Go に渡し、ファイル全体をメモリに載せない。進み具合をページに送り、ページには進捗と「中止」ボタンを出す(中止は Worker を止めて作り直す)
 
@@ -585,7 +590,7 @@ default-src 'none'; script-src https://tik-choco.github.io/tc-sign/ 'wasm-unsafe
 | `script-src https://tik-choco.github.io/tc-sign/` | 検証ページ自身の `app.js` を読み込むため。同じオリジンの他のアプリのスクリプトは読み込めない。インラインのスクリプトと `eval` は許可しない |
 | `script-src 'wasm-unsafe-eval'` | WebAssembly のコンパイルと実体化に必要。JavaScript の `eval` は許可しない |
 | `style-src https://tik-choco.github.io/tc-sign/` | 検証ページ自身の `style.css` のため。インラインの style は使わない |
-| `connect-src https://tik-choco.github.io/tc-sign/` | ページが `tc-sign.wasm`・`wasm_exec.js`・`worker.js` を取得するためだけに必要。外部のサイトへの通信に加えて、**同じオリジンの別のパス(他のアプリ)への通信も止まる** |
+| `connect-src https://tik-choco.github.io/tc-sign/` | ページが `mistsign.wasm`・`wasm_exec.js`・`worker.js` を取得するためだけに必要。外部のサイトへの通信に加えて、**同じオリジンの別のパス(他のアプリ)への通信も止まる** |
 | `worker-src blob:` | `blob:` の URL から Worker を起動するため(ページの CSP を Worker に引き継がせる方法。上記) |
 | `base-uri 'none'` | `<base>` で相対 URL の向き先を変えられないようにする |
 | `form-action 'none'` | フォームの送信先を禁止する(ページにフォームは置かない) |
@@ -659,7 +664,7 @@ default-src 'none'; script-src https://tik-choco.github.io/tc-sign/ 'wasm-unsafe
 
 - **CLI と WASM の一致:**
   - CI の Linux で `GOOS=js GOARCH=wasm go test ./internal/stablejson ./internal/timestamp ./internal/sign` を Node で実行する(実在の TSA 4 社のトークンと互換ベクタのテストを含む。`httptest` のサーバーを使う `TestRequest` のように WASM では動かないものだけ除外し、除外したものを CI の設定に明記する)
-  - `cmd/tc-sign-wasm` に、検証の場合分け(有効、改ざん、委任あり・無効、時刻証明の 3 つの状態と判定時刻の 4 つの場合、失効の前後、一覧あり・なし、照合欄の一致・不一致・前後の空白、未来の `signedAt` など)の入力を作り、(a) ネイティブの `sign.Verify` と `explain` と (b) Node で読み込んだ `tc-sign.wasm` の `tcSignVerify` に同じ入力を渡して、結果の JSON・総合結果・文言が一致することを比べるテストを置く。(b) は検証ページと同じ入口と、同じ「4 MiB ずつ読む」受け渡しを通す。Node がなければ省略し、CI では省略を失敗として扱う
+  - `cmd/mistsign-wasm` に、検証の場合分け(有効、改ざん、委任あり・無効、時刻証明の 3 つの状態と判定時刻の 4 つの場合、失効の前後、一覧あり・なし、照合欄の一致・不一致・前後の空白、未来の `signedAt` など)の入力を作り、(a) ネイティブの `sign.Verify` と `explain` と (b) Node で読み込んだ `mistsign.wasm` の `tcSignVerify` に同じ入力を渡して、結果の JSON・総合結果・文言が一致することを比べるテストを置く。(b) は検証ページと同じ入口と、同じ「4 MiB ずつ読む」受け渡しを通す。Node がなければ省略し、CI では省略を失敗として扱う
 - **ブラウザ(Playwright。Chromium・Firefox・WebKit の 3 つ):** CI に `@playwright/test` を足す(版は固定し、`package-lock.json` をコミットする。CI の Linux ジョブでブラウザを取得してから実行する)。テストはネットワークに接続しない(ページは手元の静的サーバーから配信し、それ以外への要求は Playwright の `route` ですべて止めて記録する)
   - **遮断:** Worker の中から外部のサイトへ `fetch`・`XMLHttpRequest`・WebSocket で接続しようとして失敗し、CSP の違反として扱われること(外部への要求が 1 件もブラウザの外に出ないこと)を、3 つのブラウザでそれぞれ確かめる。ページ側からの外部への接続も同様に確かめる
   - 検証の流れ: 有効(照合欄で確認済み)、署名者が未確認、無効(改ざん、照合欄の不一致)、確認を始められない、を 3 つのブラウザで
@@ -678,4 +683,4 @@ GitHub Pages の `https://tik-choco.github.io/tc-sign/` で公開する(tik-choc
 詳細な手順は `docs/RELEASE.md` に書き、鍵を使う設定の前に利用者に確かめます。
 
 - タグ `v*` の push で、Windows / macOS / Linux の amd64 と arm64 のバイナリを `CGO_ENABLED=0`、`-trimpath` でビルドし、`LICENSE`・`THIRD_PARTY_NOTICES`・README と一緒にまとめて、`SHA256SUMS` とともに GitHub Releases に載せる
-- リリース物には tc-sign 自身の署名(`.tcsig`)と時刻証明(`.tst`)を付ける。CI に置くのは、プロジェクトの root 鍵から期限付きで委任された leaf 鍵だけにし、root 鍵は利用者の手元で保管する。利用者は README に載せた root の DID で検証する
+- リリース物には mistsign 自身の署名(`.tcsig`)と時刻証明(`.tst`)を付ける。CI に置くのは、プロジェクトの root 鍵から期限付きで委任された leaf 鍵だけにし、root 鍵は利用者の手元で保管する。利用者は README に載せた root の DID で検証する

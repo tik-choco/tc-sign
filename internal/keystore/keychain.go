@@ -12,6 +12,7 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
+// 旧名 tc-sign で保存した鍵を読めるよう、サービス名は変えていません。
 const keychainService = "tc-sign"
 
 // 自動選択でパスワード方式に切り替えるのは、キーチェーンへの保存に失敗した場合だけです。

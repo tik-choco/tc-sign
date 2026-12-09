@@ -3,7 +3,7 @@ import { installNetworkGuard, waitForReady } from './helpers.mjs';
 
 const PROBE_HTTP_URL = 'https://example.invalid/tc-sign-csp-probe';
 const PROBE_WS_URL = 'wss://example.invalid/tc-sign-csp-probe-ws';
-const published = Boolean(process.env.TC_SIGN_E2E_BASE_URL);
+const published = Boolean(process.env.MISTSIGN_E2E_BASE_URL);
 
 // 同じ関数をページ、テスト用 Worker、実際の検証用 Worker で実行する。
 async function probeConnections({ httpUrl, wsUrl }) {

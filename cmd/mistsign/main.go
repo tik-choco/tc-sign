@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/envvar"
 	"github.com/tik-choco/tc-sign/internal/fileio"
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/keystore"
@@ -25,30 +26,34 @@ import (
 
 const version = "0.1.0"
 
-const usage = `tc-sign - ファイル電子署名 CLI
+const usage = `mistsign - ファイル電子署名 CLI
 
 使い方:
-  tc-sign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--signers ファイル [--name 名前]] 入力
-  tc-sign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
-  tc-sign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
-  tc-sign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
-  tc-sign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
-  tc-sign key show [--json]
-  tc-sign key did
-  tc-sign key import [--force] [--storage auto|keychain|password] [--password-file ファイル] [--import-passphrase-file ファイル] 入力|-
-  tc-sign key export [-o 出力] [--password-file ファイル] [--export-passphrase-file ファイル]
-  tc-sign key storage keychain|password [--password-file ファイル]
-  tc-sign key link 入力|-
-  tc-sign key unlink
-  tc-sign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
-  tc-sign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file ファイル] [--keystore ディレクトリ]
-  tc-sign version
-  tc-sign help
+  mistsign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--signers ファイル [--name 名前]] 入力
+  mistsign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
+  mistsign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
+  mistsign inspect [--json] 署名ファイル
+  mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 14d] [--media-type 種類] [-o 出力] 入力
+  mistsign identity [--json]
+  mistsign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
+  mistsign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
+  mistsign key show [--json]
+  mistsign key did
+  mistsign key import [--force] [--storage auto|keychain|password] [--password-file ファイル] [--import-passphrase-file ファイル] 入力|-
+  mistsign key export [-o 出力] [--password-file ファイル] [--export-passphrase-file ファイル]
+  mistsign key storage keychain|password [--password-file ファイル]
+  mistsign key link 入力|-
+  mistsign key unlink
+  mistsign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
+  mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file ファイル] [--keystore ディレクトリ]
+  mistsign version
+  mistsign help
 
 オプションは入力パスより前に指定します。- で始まる入力名には -- を付けます。
-鍵ストアは --keystore ディレクトリ または環境変数 TC_SIGN_HOME で指定できます。
+鍵ストアは --keystore ディレクトリ または環境変数 MISTSIGN_HOME で指定できます。
 鍵の保存方式は既定で auto です（--password-file 指定時は password、それ以外はキーチェーンを優先）。
-時刻証明の TSA URL は --tsa または環境変数 TC_SIGN_TSA、信頼するルート証明書は --tsa-roots または環境変数 TC_SIGN_TSA_ROOTS で指定できます。
+時刻証明の TSA URL は --tsa または環境変数 MISTSIGN_TSA、信頼するルート証明書は --tsa-roots または環境変数 MISTSIGN_TSA_ROOTS で指定できます。
+旧名 tc-sign の環境変数 (TC_SIGN_HOME、TC_SIGN_TSA、TC_SIGN_TSA_ROOTS) も使えます。MISTSIGN_ で始まる同じ名前の変数があれば、そちらを優先します。
 既存の出力先は上書きしません。
 `
 
@@ -84,12 +89,18 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		_, err := fmt.Fprint(stdout, usage)
 		return err
 	case "version", "--version":
-		_, err := fmt.Fprintln(stdout, "tc-sign", version)
+		_, err := fmt.Fprintln(stdout, "mistsign", version)
 		return err
 	case "key":
 		return runKey(args[1:], stdin, stdout, stderr)
 	case "timestamp":
 		return runTimestamp(args[1:], stdout, stderr)
+	case "identity":
+		return runIdentity(args[1:], stdout, stderr)
+	case "inspect":
+		return runInspect(args[1:], stdout, stderr)
+	case "request":
+		return runRequest(args[1:], stdout, stderr)
 	case "sign", "verify":
 		return runFile(args[0], args[1:], stdin, stdout, stderr)
 	default:
@@ -98,7 +109,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 }
 
 func flags(stderr io.Writer) *flag.FlagSet {
-	fs := flag.NewFlagSet("tc-sign", flag.ContinueOnError)
+	fs := flag.NewFlagSet("mistsign", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
 	return fs
@@ -109,7 +120,7 @@ func parseOptions(fs *flag.FlagSet, args []string) error {
 		if errors.Is(err, flag.ErrHelp) {
 			return err
 		}
-		return errors.New("オプションの指定が正しくありません。使い方は tc-sign help を参照してください")
+		return errors.New("オプションの指定が正しくありません。使い方は mistsign help を参照してください")
 	}
 	return nil
 }
@@ -338,10 +349,10 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 	}
 	token, err := timestamp.Request(context.Background(), nil, resolvedURL, digest)
 	if err != nil {
-		return fmt.Errorf("時刻証明の取得に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で tc-sign timestamp を使ってください(証明される時刻は遅くなります)", err)
+		return fmt.Errorf("時刻証明の取得に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で mistsign timestamp を使ってください(証明される時刻は遅くなります)", err)
 	}
 	if _, err := timestamp.Verify(token, digest, roots, time.Now()); err != nil {
-		return fmt.Errorf("取得した時刻証明の検証に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で tc-sign timestamp を使ってください(証明される時刻は遅くなります)", err)
+		return fmt.Errorf("取得した時刻証明の検証に失敗しました: %w。時間をおいて再実行するか、--timestamp を外して署名し、後で mistsign timestamp を使ってください(証明される時刻は遅くなります)", err)
 	}
 	if err := fileio.WriteExclusive(output, data, 0600); err != nil {
 		return fmt.Errorf("署名ファイルの書き出し: %w", err)
@@ -418,10 +429,10 @@ func resolveTSAURL(flagVal string) (string, error) {
 	if flagVal != "" {
 		return flagVal, nil
 	}
-	if env := os.Getenv("TC_SIGN_TSA"); env != "" {
+	if env := envvar.Get("TSA"); env != "" {
 		return env, nil
 	}
-	return "", errors.New("TSA の URL が指定されていません。--tsa または環境変数 TC_SIGN_TSA を指定してください")
+	return "", errors.New("TSA の URL が指定されていません。--tsa または環境変数 MISTSIGN_TSA を指定してください")
 }
 
 func loadTSARoots(flagVal string, flagSet bool) (*x509.CertPool, error) {
@@ -432,7 +443,7 @@ func loadTSARoots(flagVal string, flagSet bool) (*x509.CertPool, error) {
 			return nil, errors.New("--tsa-roots にルート証明書ファイルを指定してください")
 		}
 	} else {
-		raw = os.Getenv("TC_SIGN_TSA_ROOTS")
+		raw = envvar.Get("TSA_ROOTS")
 		if raw == "" {
 			return nil, nil
 		}
@@ -551,7 +562,7 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		_, err := fmt.Fprint(stdout, usage)
 		return err
 	default:
-		return errors.New("鍵のコマンドが正しくありません。使い方は tc-sign help を参照してください")
+		return errors.New("鍵のコマンドが正しくありません。使い方は mistsign help を参照してください")
 	}
 	if command == "storage" {
 		// 保存方式の前後どちらにもオプションを指定できます。

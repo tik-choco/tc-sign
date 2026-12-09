@@ -347,7 +347,7 @@ func PrintVerification(out io.Writer, result Result) error {
 			fmt.Fprintln(&text, "時刻証明: 未確認")
 		} else {
 			fmt.Fprintln(&text, "時刻証明: 未確認(信頼するルート証明書が指定されていないため確認していません)")
-			fmt.Fprintln(&text, "確認するには --tsa-roots か環境変数 TC_SIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください")
+			fmt.Fprintln(&text, "確認するには --tsa-roots か環境変数 MISTSIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください")
 		}
 	case timestamp.StatusNone:
 		if result.SignedAt != "" {

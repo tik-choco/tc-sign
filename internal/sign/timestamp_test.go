@@ -171,7 +171,7 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 		var outUnv bytes.Buffer
 		_ = PrintVerification(&outUnv, resUnv)
 		if !strings.Contains(outUnv.String(), "時刻証明: 未確認(信頼するルート証明書が指定されていないため確認していません)") ||
-			!strings.Contains(outUnv.String(), "確認するには --tsa-roots か環境変数 TC_SIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください") {
+			!strings.Contains(outUnv.String(), "確認するには --tsa-roots か環境変数 MISTSIGN_TSA_ROOTS にルート証明書の PEM ファイルを指定してください") {
 			t.Fatalf("unverified の表示が不正:\n%s", outUnv.String())
 		}
 

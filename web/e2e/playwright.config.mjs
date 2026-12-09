@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env.PORT || 4173);
-const publishedBase = process.env.TC_SIGN_E2E_BASE_URL;
+const publishedBase = process.env.MISTSIGN_E2E_BASE_URL;
 const baseURL = publishedBase || `http://127.0.0.1:${PORT}/tc-sign/`;
 const base = new URL(baseURL);
 if (!base.pathname.endsWith('/') || base.search || base.hash || base.username || base.password ||

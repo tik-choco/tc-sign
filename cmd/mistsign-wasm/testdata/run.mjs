@@ -1,4 +1,4 @@
-// Node で tc-sign.wasm を読み込み、標準入力のケース一覧を tcSignVerify で実行します。
+// Node で mistsign.wasm を読み込み、標準入力のケース一覧を tcSignVerify で実行します。
 import fs from 'node:fs';
 import vm from 'node:vm';
 

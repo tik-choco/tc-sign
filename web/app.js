@@ -495,9 +495,9 @@
   async function initEngine() {
     try {
       const wasmPromise = (async () => {
-        const resp = await fetch('tc-sign.wasm');
+        const resp = await fetch('mistsign.wasm');
         if (!resp.ok) {
-          throw new Error('tc-sign.wasm の取得に失敗しました (' + resp.status + ')');
+          throw new Error('mistsign.wasm の取得に失敗しました (' + resp.status + ')');
         }
         if (typeof WebAssembly.compileStreaming === 'function') {
           try {
@@ -617,7 +617,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'tc-sign-result.json';
+    a.download = 'mistsign-result.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

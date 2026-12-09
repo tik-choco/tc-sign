@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __TC_SIGN_BASE__ 'wasm-unsafe-eval'; style-src __TC_SIGN_BASE__; connect-src __TC_SIGN_BASE__; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __MISTSIGN_BASE__ 'wasm-unsafe-eval'; style-src __MISTSIGN_BASE__; connect-src __MISTSIGN_BASE__; worker-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="TC Sign の署名ファイル(.tcsig)を、ファイルを送信せずにブラウザの中だけで検証します。">
+  <meta name="description" content="mistsign の署名ファイル(.tcsig)を、ファイルを送信せずにブラウザの中だけで検証します。">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
-  <title>TC Sign 署名検証</title>
+  <title>mistsign 署名検証</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
@@ -21,7 +21,7 @@
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">✓</span>
         <span class="brand-text">
-          <span class="brand-name">TC Sign</span>
+          <span class="brand-name">mistsign</span>
           <span class="brand-sub">署名検証</span>
         </span>
       </div>
@@ -166,24 +166,24 @@
     <!-- 外部送信しない説明 -->
     <section class="privacy-box" aria-labelledby="privacy-heading">
       <h2 id="privacy-heading"><span class="privacy-icon" aria-hidden="true">🔒</span>ファイルは外部に送信しません</h2>
-      <p>このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(__TC_SIGN_BASE_LABEL__ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
+      <p>このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(__MISTSIGN_BASE_LABEL__ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
     </section>
 
     <!-- コマンドライン版の案内 -->
     <section class="cli-box" aria-labelledby="cli-heading">
-      <h2 id="cli-heading">署名を作るには(コマンドライン版 tc-sign)</h2>
-      <p>このページは検証だけを行います。署名の作成、鍵の管理、時刻証明の取得には、コマンドライン版の tc-sign を使います。<a href="https://go.dev/dl/" rel="noopener noreferrer">Go</a> 1.26 以上を入れてから、次のコマンドでインストールします。</p>
-      <pre class="cli-code"><code>go install github.com/tik-choco/tc-sign/cmd/tc-sign@latest</code></pre>
+      <h2 id="cli-heading">署名を作るには(コマンドライン版 mistsign)</h2>
+      <p>このページは検証だけを行います。署名の作成、鍵の管理、時刻証明の取得には、コマンドライン版の mistsign を使います。<a href="https://go.dev/dl/" rel="noopener noreferrer">Go</a> 1.26 以上を入れてから、次のコマンドでインストールします。</p>
+      <pre class="cli-code"><code>go install github.com/tik-choco/tc-sign/cmd/mistsign@latest</code></pre>
       <p>インストール後の使い方の例です。</p>
-      <pre class="cli-code"><code>tc-sign key generate          # 署名鍵を作る
-tc-sign report.pdf            # 署名する → report.pdf.tcsig
-tc-sign report.pdf.tcsig      # 検証する</code></pre>
+      <pre class="cli-code"><code>mistsign key generate          # 署名鍵を作る
+mistsign report.pdf            # 署名する → report.pdf.tcsig
+mistsign report.pdf.tcsig      # 検証する</code></pre>
       <p>インストール先を PATH に加える方法などは、<a href="https://github.com/tik-choco/tc-sign#インストール" rel="noopener noreferrer">README のインストールの説明</a>を参照してください。</p>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p>TC Sign — ソースコード: github.com/tik-choco/tc-sign</p>
+    <p>mistsign — ソースコード: github.com/tik-choco/tc-sign</p>
     <p>ライセンス: リポジトリ同梱の LICENSE / THIRD_PARTY_NOTICES を参照してください。</p>
   </footer>
 </body>

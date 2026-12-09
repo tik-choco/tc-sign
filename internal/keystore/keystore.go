@@ -15,6 +15,7 @@ import (
 	"filippo.io/age/armor"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/envvar"
 	"github.com/tik-choco/tc-sign/internal/fileio"
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/sign"
@@ -27,13 +28,14 @@ func Path(explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
 	}
-	if dir := os.Getenv("TC_SIGN_HOME"); dir != "" {
+	if dir := envvar.Get("HOME"); dir != "" {
 		return dir, nil
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
+	// 旧名 tc-sign の鍵ストアをそのまま使えるよう、ディレクトリ名は変えていません。
 	return filepath.Join(dir, "tc-sign"), nil
 }
 
@@ -310,7 +312,7 @@ func Lock(dir string) (func(), error) {
 	lock, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return nil, fmt.Errorf("他の tc-sign が動いていなければ %s を削除してください", path)
+			return nil, fmt.Errorf("他の mistsign が動いていなければ %s を削除してください", path)
 		}
 		return nil, err
 	}

@@ -37,7 +37,7 @@ func TestCLIKeyExportImport(t *testing.T) {
 
 	dir := t.TempDir()
 	rootStore, importedStore := filepath.Join(dir, "root"), filepath.Join(dir, "imported")
-	t.Setenv("TC_SIGN_HOME", rootStore)
+	t.Setenv("MISTSIGN_HOME", rootStore)
 	password, passphrase := filepath.Join(dir, "password.txt"), filepath.Join(dir, "passphrase.txt")
 	putCommandFixture(t, password, "dummy-key-password\r\n")
 	putCommandFixture(t, passphrase, "dummy-export-passphrase\n")
@@ -84,7 +84,7 @@ func TestCLIDelegationLifecycle(t *testing.T) {
 
 	dir := t.TempDir()
 	rootStore, leafStore := filepath.Join(dir, "root"), filepath.Join(dir, "leaf")
-	t.Setenv("TC_SIGN_HOME", rootStore)
+	t.Setenv("MISTSIGN_HOME", rootStore)
 	password, target := filepath.Join(dir, "password.txt"), filepath.Join(dir, "report.txt")
 	putCommandFixture(t, password, "dummy-key-password\n")
 	putCommandFixture(t, target, "サンプル")
@@ -129,7 +129,7 @@ func TestCLIRefusesExistingOutput(t *testing.T) {
 	t.Cleanup(func() { keystore.ScryptWorkFactor = previous })
 
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "keys"))
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "keys"))
 	password, target := filepath.Join(dir, "password.txt"), filepath.Join(dir, "report.txt")
 	putCommandFixture(t, password, "dummy-key-password\n")
 	putCommandFixture(t, target, "sample")

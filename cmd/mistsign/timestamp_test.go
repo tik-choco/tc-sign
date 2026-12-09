@@ -21,9 +21,9 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
 	store := filepath.Join(dir, "keys")
-	t.Setenv("TC_SIGN_HOME", store)
-	t.Setenv("TC_SIGN_TSA", "")
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", store)
+	t.Setenv("MISTSIGN_TSA", "")
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain")
 
@@ -41,7 +41,7 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 	noURLTarget := filepath.Join(dir, "nourl.txt")
 	putCommandFixture(t, noURLTarget, "no url")
 	_, stderr := commandResult(t, 1, nil, "sign", "--timestamp", noURLTarget)
-	if !strings.Contains(stderr, "TC_SIGN_TSA") {
+	if !strings.Contains(stderr, "MISTSIGN_TSA") {
 		t.Fatalf("URL 不足の案内がありません: %s", stderr)
 	}
 	if _, err := os.Stat(noURLTarget + ".tcsig"); !os.IsNotExist(err) {
@@ -65,7 +65,7 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 	// 1) 未確認 (ルートなし、.tst を自動読み込み)
 	outUnv, _ := commandResult(t, 0, nil, "verify", target)
 	if !strings.Contains(outUnv, "時刻証明: 未確認(信頼するルート証明書が指定されていないため確認していません)") ||
-		!strings.Contains(outUnv, "TC_SIGN_TSA_ROOTS") {
+		!strings.Contains(outUnv, "MISTSIGN_TSA_ROOTS") {
 		t.Fatalf("未確認の表示が不正:\n%s", outUnv)
 	}
 	jsonUnv, _ := commandResult(t, 0, nil, "verify", "--json", target)
@@ -93,7 +93,7 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 		t.Fatalf("確認済みの JSON が不正: %s", jsonVer)
 	}
 
-	// TC_SIGN_TSA_ROOTS 環境変数で確認済みになること(複数パス連結もテスト)
+	// MISTSIGN_TSA_ROOTS 環境変数で確認済みになること(複数パス連結もテスト)
 	otherTSA, err := timestamptest.NewTSA(timestamptest.TSAOptions{KeyType: timestamptest.KeyECDSAP256, SubjectCN: "Other TSA"})
 	if err != nil {
 		t.Fatal(err)
@@ -101,12 +101,12 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 	otherRootPEM := filepath.Join(dir, "other-root.pem")
 	documentWrite(t, otherRootPEM, otherTSA.RootPEM)
 
-	t.Setenv("TC_SIGN_TSA_ROOTS", otherRootPEM+string(os.PathListSeparator)+rootPEM)
+	t.Setenv("MISTSIGN_TSA_ROOTS", otherRootPEM+string(os.PathListSeparator)+rootPEM)
 	commandResult(t, 0, nil, "verify", "--require-timestamp", target)
 
-	// --tsa-roots が TC_SIGN_TSA_ROOTS より優先されること(別ルート指定で失敗 -> 2)
+	// --tsa-roots が MISTSIGN_TSA_ROOTS より優先されること(別ルート指定で失敗 -> 2)
 	commandResult(t, 2, nil, "verify", "--tsa-roots", otherRootPEM, target)
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 
 	// 3) 時刻証明なし (.tst のない別署名ファイル)
 	noTSTTarget := filepath.Join(dir, "plain.txt")
@@ -147,9 +147,9 @@ func TestCLISignWithTimestampAndVerifyStates(t *testing.T) {
 func TestCLITSAFailureWritesNothingAndExistingOutputProtected(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "keys"))
-	t.Setenv("TC_SIGN_TSA", "")
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "keys"))
+	t.Setenv("MISTSIGN_TSA", "")
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain")
 
@@ -162,7 +162,7 @@ func TestCLITSAFailureWritesNothingAndExistingOutputProtected(t *testing.T) {
 	target := filepath.Join(dir, "fail.txt")
 	putCommandFixture(t, target, "fail test")
 	_, stderr := commandResult(t, 1, nil, "sign", "--timestamp", "--tsa", failSrv.URL, target)
-	if !strings.Contains(stderr, "tc-sign timestamp") || !strings.Contains(stderr, "--timestamp") {
+	if !strings.Contains(stderr, "mistsign timestamp") || !strings.Contains(stderr, "--timestamp") {
 		t.Fatalf("失敗時の案内文がありません: %s", stderr)
 	}
 	if _, err := os.Stat(target + ".tcsig"); !os.IsNotExist(err) {
@@ -198,8 +198,8 @@ func TestCLITSAFailureWritesNothingAndExistingOutputProtected(t *testing.T) {
 func TestCLITimestampSubcommandAndEnv(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "keys"))
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "keys"))
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain")
 
@@ -214,7 +214,7 @@ func TestCLITimestampSubcommandAndEnv(t *testing.T) {
 	defer srv.Close()
 
 	// timestamp --digest は実在テストデータで期待ハッシュを返し、ネットワークに接続しない
-	t.Setenv("TC_SIGN_TSA", "")
+	t.Setenv("MISTSIGN_TSA", "")
 	fixtureSig := filepath.Join(dir, "fixture.txt.tcsig")
 	documentWrite(t, fixtureSig, timestamptest.FixtureSignature())
 	digestOut, _ := commandResult(t, 0, nil, "timestamp", "--digest", fixtureSig)
@@ -222,13 +222,13 @@ func TestCLITimestampSubcommandAndEnv(t *testing.T) {
 		t.Fatalf("digest 出力が不正: %q", digestOut)
 	}
 
-	// TC_SIGN_TSA を使って後から timestamp を取得
+	// MISTSIGN_TSA を使って後から timestamp を取得
 	target := filepath.Join(dir, "later.txt")
 	putCommandFixture(t, target, "later content")
 	commandResult(t, 0, nil, "sign", target)
 	sigPath := target + ".tcsig"
 
-	t.Setenv("TC_SIGN_TSA", srv.URL)
+	t.Setenv("MISTSIGN_TSA", srv.URL)
 	commandResult(t, 0, nil, "timestamp", "--tsa-roots", rootPEM, sigPath)
 	commandResult(t, 0, nil, "verify", "--tsa-roots", rootPEM, "--require-timestamp", target)
 
@@ -246,9 +246,9 @@ func TestCLITimestampSubcommandAndEnv(t *testing.T) {
 func TestCLIAutoDetectTimestampOptions(t *testing.T) {
 	mockKeyStorage(t)
 	dir := t.TempDir()
-	t.Setenv("TC_SIGN_HOME", filepath.Join(dir, "keys"))
-	t.Setenv("TC_SIGN_TSA", "")
-	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	t.Setenv("MISTSIGN_HOME", filepath.Join(dir, "keys"))
+	t.Setenv("MISTSIGN_TSA", "")
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 
 	commandResult(t, 0, nil, "key", "generate", "--storage", "keychain")
 

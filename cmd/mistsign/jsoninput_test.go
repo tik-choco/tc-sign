@@ -156,7 +156,7 @@ func TestStaleLockMessageAndPreservation(t *testing.T) {
 	defer clear(id.PrivateKey)
 	lock := filepath.Join(dir, ".lock")
 	putCommandFixture(t, lock, "lock")
-	want := "他の tc-sign が動いていなければ " + lock + " を削除してください"
+	want := "他の mistsign が動いていなければ " + lock + " を削除してください"
 	if err := keystore.SaveIdentity(dir, id, []byte("password"), false); err == nil || err.Error() != want {
 		t.Fatalf("ロック案内 = %v", err)
 	}

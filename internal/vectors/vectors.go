@@ -201,7 +201,7 @@ func evalSignature(in signatureInput) signatureOutput {
 	if in.FromID != "" {
 		identity.DID = in.FromID
 	}
-	dir := must(os.MkdirTemp("", "tc-sign-vectors-"))
+	dir := must(os.MkdirTemp("", "mistsign-vectors-"))
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, in.File.Name)
 	check(os.WriteFile(path, in.File.Data, 0600))

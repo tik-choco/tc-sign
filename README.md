@@ -1,21 +1,33 @@
-# tc-sign
+# mistsign
 
 Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズをEd25519で署名し、分離署名を `.tcsig` に保存します。鍵はmistl / mistseedと同じ `did:key` を使います。mistlのルートDIDから委任を受けると、署名に委任を添付できます。
+
+
+## 名前と使い分け
+
+旧名は tc-sign です。MISTL を導入している場合は `mistl sign` を、署名機能だけが必要な場合はこの `mistsign sign` を使う構成にします。
+
+名前の変更では、次のものを互換のため変えていません。
+
+- 署名ファイルの形式(`type` の `tc-sign:signature`・`tc-sign:revocation` など)と拡張子 `.tcsig`。tc-sign で作った署名はそのまま検証でき、mistsign で作った署名も tc-sign で検証できます。
+- 鍵ストアの既定の場所(OSのユーザー設定ディレクトリ内の `tc-sign`)とキーチェーンのサービス名(`tc-sign`)。tc-sign で作った鍵をそのまま使えます。
+- 環境変数 `TC_SIGN_HOME`・`TC_SIGN_TSA`・`TC_SIGN_TSA_ROOTS`。引き続き使えますが、`MISTSIGN_HOME`・`MISTSIGN_TSA`・`MISTSIGN_TSA_ROOTS` が設定されていればそちらを優先します。
+- リポジトリ・Goモジュールのパス(`github.com/tik-choco/tc-sign`)と検証ページのURL。
 
 ## ビルド
 
 Go 1.26以上を使用します。初回は依存ライブラリのダウンロードにインターネット接続が必要です。
 
 ```powershell
-go build -o tc-sign.exe ./cmd/tc-sign
-.\tc-sign.exe --help
+go build -o mistsign.exe ./cmd/mistsign
+.\mistsign.exe --help
 ```
 
 Linux / macOS
 
 ```sh
-go build -o tc-sign ./cmd/tc-sign
-./tc-sign --help
+go build -o mistsign ./cmd/mistsign
+./mistsign --help
 ```
 
 ## インストール
@@ -23,16 +35,16 @@ go build -o tc-sign ./cmd/tc-sign
 Go 1.26以上を使用します。Goが入っていない場合は [go.dev/dl](https://go.dev/dl/) から入手してください。リポジトリを取得せずにインストールするには、次のコマンドを実行します。
 
 ```sh
-go install github.com/tik-choco/tc-sign/cmd/tc-sign@latest
+go install github.com/tik-choco/tc-sign/cmd/mistsign@latest
 ```
 
 ソースからインストールする場合は、リポジトリのルートディレクトリで実行します。`just install` でも同じ操作ができます。
 
 ```sh
-go install ./cmd/tc-sign
+go install ./cmd/mistsign
 ```
 
-インストール先は `go env GOBIN` で確認できます。GOBINが空の場合は、GOPATH（`go env GOPATH`）の最初のディレクトリの `bin` が使われます。このディレクトリをPATHに登録すると、どのディレクトリからでも `tc-sign` を実行できます。以下は現在のPowerShellでPATHに追加する例です。
+インストール先は `go env GOBIN` で確認できます。GOBINが空の場合は、GOPATH（`go env GOPATH`）の最初のディレクトリの `bin` が使われます。このディレクトリをPATHに登録すると、どのディレクトリからでも `mistsign` を実行できます。以下は現在のPowerShellでPATHに追加する例です。
 
 ```powershell
 $goBin = go env GOBIN
@@ -40,7 +52,7 @@ if (-not $goBin) {
     $goBin = Join-Path ((go env GOPATH) -split [IO.Path]::PathSeparator)[0] "bin"
 }
 $env:Path = "$goBin;$env:Path"
-tc-sign --help
+mistsign --help
 ```
 
 次回以降も有効にするには、OSの環境変数の設定でインストール先をPATHに追加してください。
@@ -51,26 +63,52 @@ tc-sign --help
 
 ```powershell
 # 署名鍵を作成
-tc-sign key generate
-tc-sign key show
+mistsign key generate
+mistsign key show
 
 # 署名を作成 → report.pdf.tcsig
-tc-sign .\report.pdf
-tc-sign sign -o .\review.tcsig --comment "レビュー済み" .\report.pdf
+mistsign .\report.pdf
+mistsign sign -o .\review.tcsig --comment "レビュー済み" .\report.pdf
 
 # 署名を検証
-tc-sign .\report.pdf.tcsig
-tc-sign verify --sig .\review.tcsig --json .\report.pdf
+mistsign .\report.pdf.tcsig
+mistsign verify .\report.pdf.tcsig
+mistsign verify --sig .\review.tcsig --json .\report.pdf
 
-tc-sign version
-tc-sign --help
+# 署名ファイルの中身を表示(対象ファイルは読まない)
+mistsign inspect .\report.pdf.tcsig
+
+# 署名を依頼 → report.pdf.msagreement
+mistsign request --to did:key:z6Mk... .\report.pdf
+
+# 自分の DID を表示
+mistsign identity
+
+mistsign version
+mistsign --help
 ```
 
-通常ファイルは署名します。末尾が `.tcsig` のファイルは大文字小文字を区別せず検証し、壊れた署名も検証エラーにします。拡張子を変えた署名は、1 MiB以内のJSONにある `type` で検出し、自動検証では署名時のファイル名を使って同じディレクトリを探します。別の場所にある対象は `tc-sign verify --sig 署名ファイル 対象ファイル` で指定します。実行する操作は標準エラーに表示します。
+通常ファイルは署名します。末尾が `.tcsig` のファイルは大文字小文字を区別せず検証し、壊れた署名も検証エラーにします。拡張子を変えた署名は、1 MiB以内のJSONにある `type` で検出し、自動検証では署名時のファイル名を使って同じディレクトリを探します。別の場所にある対象は `mistsign verify --sig 署名ファイル 対象ファイル` で指定します。実行する操作は標準エラーに表示します。
 
-オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`timestamp`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
+オプションは入力パスより前に指定します。`-` で始まる入力名には `--` を付けます。`sign`、`verify`、`inspect`、`request`、`identity`、`timestamp`、`key`、`help`、`version` という名前の入力は `.\sign` のようにパスで指定します。既存の出力先は上書きしません。
 
-鍵ストアは `--keystore ディレクトリ`、環境変数 `TC_SIGN_HOME`、OSのユーザー設定ディレクトリ内の `tc-sign` の順に選びます。例えば `tc-sign key show --keystore .\keys` で別の鍵を表示できます。
+鍵ストアは `--keystore ディレクトリ`、環境変数 `MISTSIGN_HOME`(未設定なら旧名の `TC_SIGN_HOME`)、OSのユーザー設定ディレクトリ内の `tc-sign`(旧名のまま)の順に選びます。例えば `mistsign key show --keystore .\keys` で別の鍵を表示できます。
+
+### 署名ファイルの表示
+
+`mistsign inspect 署名ファイル` は、対象ファイルを読まずに署名ファイルの中身(署名者のDID、委任のrootと期間、署名日時、コメント、対象ファイルの名前・大きさ・SHA-256)を表示します。署名ファイルの形式と電子署名が署名ファイルの内容と一致するかも確かめ、壊れていれば終了コード2になります。対象ファイルとの一致、時刻証明、失効、署名者の本人確認は確かめないので、署名が有効かどうかは `mistsign verify` で確かめてください。`--json` で機械可読の形で出力します。
+
+### 署名の依頼
+
+`mistsign request --to 相手のDID 入力` は、相手に署名(同意)を依頼するファイル `<入力>.msagreement` を作ります。形式は [mistsign](https://github.com/tik-choco-lab/mistsign) の合意仕様(`docs/AGREEMENT.md`、Draft 0.2)の提案 `mistsign:agreement` v1 です。自分の鍵は読みますが、パスワードは不要です(提案は署名しません)。作成後、標準出力に合意 ID(`sha256:` + 正規化した提案の SHA-256)を表示します。
+
+- 当事者は自分(`requester`)と `--to` で指定した相手(`signer`。`--to` を繰り返すと複数人)です。成立条件は `signer` 全員の同意です。
+- 条件は既定で対象ファイルそのものです。`--terms 文` を指定すると、その文を条件にします。
+- 用途は既定で `mistsign:contract` です。`--purpose com.example:approval` のように変えられます。
+- `--ttl 14d` で回答の期限を付けられます(1〜365日)。省略すると期限なしです。
+- 対象ファイルのメディアタイプは拡張子から推定します(不明なら `application/octet-stream`)。`--media-type` で指定できます。
+
+依頼への回答(`mistsign:agreement-decision`)の作成と、合意の検証は、まだこのCLIにはありません。TypeScript版の `@tik-choco/mistsign/agreement` で扱えます。依頼を相手に届ける方法(`mistsign:agreement-request`)も未定です。今はファイルを相手に渡してください。
 
 ### 鍵の保存方式
 
@@ -84,9 +122,9 @@ tc-sign --help
 
 ```powershell
 # 既存のパスワードを入力してキーチェーンに移行
-tc-sign key storage keychain
+mistsign key storage keychain
 # 新しいパスワードを2回入力してパスワード方式に戻す
-tc-sign key storage password
+mistsign key storage password
 ```
 
 移行時も `--password-file` を指定できます（キーチェーンへ移すときは既存のパスワード、パスワード方式へ移すときは新しいパスワード）。既に指定した方式なら何も変更しません。パスワード方式に戻した後はキーチェーンから鍵を削除します。
@@ -100,9 +138,9 @@ tc-sign key storage password
 CIなどで対話端末がない場合は、鍵の作成・取り込みに `--storage password`（または `--password-file` を指定した `auto`）を使います。パスワード方式では `--password-file` でパスワードファイルを指定します。ファイルは最大4096バイトです。末尾の改行1個（LF / CRLF）を除去し、ほかの空白はそのまま使います。BOMなしUTF-8で作成し、読み取り権限を制限してください。
 
 ```powershell
-tc-sign key generate --storage password --password-file C:\path\to\password.txt
-tc-sign sign --password-file C:\path\to\password.txt .\report.pdf
-tc-sign verify --json .\report.pdf
+mistsign key generate --storage password --password-file C:\path\to\password.txt
+mistsign sign --password-file C:\path\to\password.txt .\report.pdf
+mistsign verify --json .\report.pdf
 ```
 
 ## 署名者の一覧
@@ -125,9 +163,9 @@ sample-agent valid-before=2026-12-31T00:00:00Z,types="tc-sign:signature" did:key
 - `types="種類,…"` は、その行で認める署名ファイルの `type` を指定します。省略時は `tc-sign:signature` だけを認めます。現在の `verify` が扱う署名ファイルも `tc-sign:signature` です。
 
 ```powershell
-tc-sign verify --signers .\allowed-signers .\report.pdf.tcsig
-tc-sign verify --signers .\allowed-signers --name "株式会社サンプル 経理" .\report.pdf.tcsig
-tc-sign --signers .\allowed-signers --json .\report.pdf.tcsig
+mistsign verify --signers .\allowed-signers .\report.pdf.tcsig
+mistsign verify --signers .\allowed-signers --name "株式会社サンプル 経理" .\report.pdf.tcsig
+mistsign --signers .\allowed-signers --json .\report.pdf.tcsig
 ```
 
 `--name` を付けると、その名前の行だけを照合します。`--name` には `--signers` が必要です。`--expect DID` と併用すると、一覧と期待 DID の両方を満たす必要があります。一覧を渡しても合う行がなければ検証失敗(終了コード `2`)になり、不正な書式やオプションはエラー(終了コード `1`)になります。
@@ -148,39 +186,39 @@ tc-sign --signers .\allowed-signers --json .\report.pdf.tcsig
 
 ### 時刻証明の取得
 
-`sign --timestamp` で署名と同時に時刻証明を取得し、`<出力>.tcsig` と `<出力>.tcsig.tst` を両方書き出します。既存の署名ファイルに対して後から `tc-sign timestamp` で取得することもできます。証明される時刻は TSA に要求した時点になるため、署名直後に取得してください。
+`sign --timestamp` で署名と同時に時刻証明を取得し、`<出力>.tcsig` と `<出力>.tcsig.tst` を両方書き出します。既存の署名ファイルに対して後から `mistsign timestamp` で取得することもできます。証明される時刻は TSA に要求した時点になるため、署名直後に取得してください。
 
-TSA の URL は `--tsa URL` または環境変数 `TC_SIGN_TSA` で指定します(`--tsa` を優先)。**既定の TSA は組み込んでいません**。どちらも指定されていない場合は接続せずエラーになります。
+TSA の URL は `--tsa URL` または環境変数 `MISTSIGN_TSA` で指定します(`--tsa` を優先)。**既定の TSA は組み込んでいません**。どちらも指定されていない場合は接続せずエラーになります。
 
 ```powershell
 # 設定例(公開 TSA の可用性や利用条件は保証されません)
-$env:TC_SIGN_TSA = "https://freetsa.org/tsr"
-# または $env:TC_SIGN_TSA = "http://timestamp.digicert.com"
+$env:MISTSIGN_TSA = "https://freetsa.org/tsr"
+# または $env:MISTSIGN_TSA = "http://timestamp.digicert.com"
 
 # 署名と同時に時刻証明を取得 → report.pdf.tcsig と report.pdf.tcsig.tst
-tc-sign sign --timestamp .\report.pdf
+mistsign sign --timestamp .\report.pdf
 
 # 既存の署名ファイルに後から時刻証明を取得 → report.pdf.tcsig.tst
-tc-sign timestamp .\report.pdf.tcsig
+mistsign timestamp .\report.pdf.tcsig
 ```
 
 **TSA に送るのは署名ファイル全体を安定文字列化した対象ハッシュ(SHA-256)だけで、対象ファイルの内容・ファイル名・コメントは送りません。** 取得や応答の確認に失敗した場合は何も書き出さず終了コード `1` で終了します。`--timestamp` なしの署名や `verify` はネットワークに接続しません。
 
 ### 時刻証明の検証
 
-検証時に信頼する TSA のルート証明書(PEM)を `--tsa-roots ファイル` または環境変数 `TC_SIGN_TSA_ROOTS` で指定します(OS のパス区切り文字 `;` / `:` で複数指定可、`--tsa-roots` が優先)。`TC_SIGN_TSA_ROOTS` を一度設定しておけば、以後の検証では `.tst` があるときに常に時刻証明が確認されます。
+検証時に信頼する TSA のルート証明書(PEM)を `--tsa-roots ファイル` または環境変数 `MISTSIGN_TSA_ROOTS` で指定します(OS のパス区切り文字 `;` / `:` で複数指定可、`--tsa-roots` が優先)。`MISTSIGN_TSA_ROOTS` を一度設定しておけば、以後の検証では `.tst` があるときに常に時刻証明が確認されます。
 
 ```powershell
-$env:TC_SIGN_TSA_ROOTS = "C:\path\to\tsa-root.pem"
+$env:MISTSIGN_TSA_ROOTS = "C:\path\to\tsa-root.pem"
 
 # 同じ場所の report.pdf.tcsig.tst を自動で読み込み検証
-tc-sign verify .\report.pdf.tcsig
+mistsign verify .\report.pdf.tcsig
 
 # 確認済みの時刻証明を必須にする(なければ終了コード 2)
-tc-sign verify --require-timestamp .\report.pdf.tcsig
+mistsign verify --require-timestamp .\report.pdf.tcsig
 
 # 別の場所にある .tst を指定
-tc-sign verify --timestamp-file .\custom.tst --tsa-roots .\tsa-root.pem .\report.pdf
+mistsign verify --timestamp-file .\custom.tst --tsa-roots .\tsa-root.pem .\report.pdf
 ```
 
 検証結果では時刻証明の状態を次の 3 つに区別し、人向けの表示と `--json` (`time.timestamp.status`) の両方に出力します。
@@ -193,10 +231,10 @@ tc-sign verify --timestamp-file .\custom.tst --tsa-roots .\tsa-root.pem .\report
 
 ### OpenSSL での確認
 
-`tc-sign timestamp --digest` で対象ハッシュを表示し(ネットワークには接続しません)、`openssl ts -verify` で独立して検証できます。
+`mistsign timestamp --digest` で対象ハッシュを表示し(ネットワークには接続しません)、`openssl ts -verify` で独立して検証できます。
 
 ```powershell
-$digest = tc-sign timestamp --digest .\report.pdf.tcsig
+$digest = mistsign timestamp --digest .\report.pdf.tcsig
 openssl ts -verify -digest $digest -in .\report.pdf.tcsig.tst -token_in -CAfile .\tsa-root.pem
 ```
 
@@ -205,8 +243,8 @@ openssl ts -verify -digest $digest -in .\report.pdf.tcsig.tst -token_in -CAfile 
 委任した leaf 鍵が漏れたときは、root の鍵ストアで失効文書を発行します。`--at` には RFC 3339 の失効開始時刻を指定します。省略すると現在時刻になります。`--from` には同じ root が発行した文書を指定でき、既存の失効を引き継ぎます。同じ leaf がすでに載っている場合は早い失効時刻が残ります。
 
 ```powershell
-tc-sign key revoke --keystore root-store --leaf $leaf --at 2026-11-30T12:00:00Z --reason "鍵の漏えい" -o revocations.json
-tc-sign verify --revocations revocations.json --tsa-roots tsa-root.pem report.pdf
+mistsign key revoke --keystore root-store --leaf $leaf --at 2026-11-30T12:00:00Z --reason "鍵の漏えい" -o revocations.json
+mistsign verify --revocations revocations.json --tsa-roots tsa-root.pem report.pdf
 ```
 
 失効文書の root と署名に記載された委任の root が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。委任なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
@@ -218,20 +256,20 @@ tc-sign verify --revocations revocations.json --tsa-roots tsa-root.pem report.pd
 ### mistlのルートDIDから委任を受け取る
 
 ```powershell
-tc-sign key generate
-$leaf = tc-sign key did
-mistl key delegate --leaf $leaf | tc-sign key link -
-tc-sign key show
-tc-sign sign .\report.pdf
-tc-sign verify --expect <ルートDID> .\report.pdf.tcsig
+mistsign key generate
+$leaf = mistsign key did
+mistl key delegate --leaf $leaf | mistsign key link -
+mistsign key show
+mistsign sign .\report.pdf
+mistsign verify --expect <ルートDID> .\report.pdf.tcsig
 ```
 
 `<ルートDID>` は実際のDIDに置き換えます。`--expect` には有効な委任のrootまたは署名鍵のleafを指定できます。残り7日未満になると、署名時に更新を促す注意を表示します。有効な委任に更新するには再度 `key link` を実行します。委任の添付を省くには `sign --no-delegation`、リンクを解除するには `key unlink` を使います。
 
-### tc-signの鍵をルートにして委任を発行する
+### mistsignの鍵をルートにして委任を発行する
 
 ```powershell
-tc-sign key delegate --leaf <委任先DID> --ttl 60d
+mistsign key delegate --leaf <委任先DID> --ttl 60d
 ```
 
 委任のJSONを標準出力に書き出します。`--ttl` は既定で60日です。日数の整数か `s`、`m`、`h`、`d` を付けた整数を使い、1〜365日の範囲で指定します。
@@ -241,12 +279,12 @@ tc-sign key delegate --leaf <委任先DID> --ttl 60d
 ```powershell
 # mistl側で MISTL_KEY_PASSPHRASE を設定して実行
 mistl key export --out .\mistl-key.json
-tc-sign key import .\mistl-key.json
-tc-sign key export -o .\mistl-backup.json
+mistsign key import .\mistl-key.json
+mistsign key export -o .\mistl-backup.json
 mistl key import .\mistl-backup.json
 ```
 
-取り込める形式は、mistseedのDidIdentity JSON、`mistl key export` の暗号化JSON、mistlの `key.pkcs8.b64` です。書き出しはトップレベルに `cipherText` を持つ EncryptedPayload です。取り込みは互換用の `{did, envelope}` も受け付け、外側の DID を照合します。入力はファイル・標準入力とも64 KiBまでです。`key import -` は標準入力から読み込みます。`key export` は `-o` を省略すると標準出力に書き出します。暗号化された鍵の取り込み・書き出しには、鍵ストア用とは別のパスフレーズを指定できます。書き出し用は8文字以上必要です。自動実行では `--import-passphrase-file` と `--export-passphrase-file` を使います。mistl側は同じ転送用パスフレーズを `MISTL_KEY_PASSPHRASE` に設定します。mistlから取り込むときはmistlの書き出し用とtc-signの取り込み用、mistlへ渡すときはtc-signの書き出し用とmistlの取り込み用を一致させてください。
+取り込める形式は、mistseedのDidIdentity JSON、`mistl key export` の暗号化JSON、mistlの `key.pkcs8.b64` です。書き出しはトップレベルに `cipherText` を持つ EncryptedPayload です。取り込みは互換用の `{did, envelope}` も受け付け、外側の DID を照合します。入力はファイル・標準入力とも64 KiBまでです。`key import -` は標準入力から読み込みます。`key export` は `-o` を省略すると標準出力に書き出します。暗号化された鍵の取り込み・書き出しには、鍵ストア用とは別のパスフレーズを指定できます。書き出し用は8文字以上必要です。自動実行では `--import-passphrase-file` と `--export-passphrase-file` を使います。mistl側は同じ転送用パスフレーズを `MISTL_KEY_PASSPHRASE` に設定します。mistlから取り込むときはmistlの書き出し用とmistsignの取り込み用、mistlへ渡すときはmistsignの書き出し用とmistlの取り込み用を一致させてください。
 
 ## 形式と動作
 
@@ -258,7 +296,7 @@ mistl key import .\mistl-backup.json
 
 ## 検証ページ
 
-何もインストールせずにブラウザだけで `.tcsig` を検証できる静的ページを用意しています。Go の検証コード(`sign.Verify`)をそのまま WebAssembly(`tc-sign.wasm`)にビルドしてブラウザ内の Web Worker で動かします。公開先は [GitHub Pages の検証ページ](https://tik-choco.github.io/tc-sign/) です。
+何もインストールせずにブラウザだけで `.tcsig` を検証できる静的ページを用意しています。Go の検証コード(`sign.Verify`)をそのまま WebAssembly(`mistsign.wasm`)にビルドしてブラウザ内の Web Worker で動かします。公開先は [GitHub Pages の検証ページ](https://tik-choco.github.io/tc-sign/) です。
 
 ### 使い方
 
@@ -297,7 +335,7 @@ node web/e2e/serve.mjs
   set -e
   cd "$(mktemp -d)"
   base=https://tik-choco.github.io/tc-sign/
-  for file in index.html app.js worker.js style.css tc-sign.wasm wasm_exec.js LICENSE THIRD_PARTY_NOTICES web-SHA256SUMS; do
+  for file in index.html app.js worker.js style.css mistsign.wasm wasm_exec.js LICENSE THIRD_PARTY_NOTICES web-SHA256SUMS; do
     curl --fail --silent --show-error --remote-name "$base$file"
   done
   sha256sum -c web-SHA256SUMS
@@ -310,7 +348,7 @@ GitHub Actions の成果物 `web-SHA256SUMS` でも同じ方法で照合でき�
 
 他言語での互換実装向けに、Go の実装から生成する [共通テストベクタ (JSON)](testdata/vectors/README.md) を用意しています。`just vectors` (または `go run ./tools/vectorgen`) で再生成でき、`go test ./...` にはベクタの一致・再実行のテストも含まれます。
 
-テストは一時ディレクトリに鍵ストアとファイルを作成し、キーチェーンはモックを使います。手動で鍵や署名を試す場合も `TC_SIGN_HOME` を一時ディレクトリに設定してください。実際のキーチェーンにエントリを作成したくない場合は、パスワード方式を指定してください。
+テストは一時ディレクトリに鍵ストアとファイルを作成し、キーチェーンはモックを使います。手動で鍵や署名を試す場合も `MISTSIGN_HOME` を一時ディレクトリに設定してください。実際のキーチェーンにエントリを作成したくない場合は、パスワード方式を指定してください。
 
 ```sh
 go build ./...
@@ -325,4 +363,4 @@ gofmt -l .
 
 [Mozilla Public License 2.0](LICENSE)(mistl / mistseed と同じ)です。
 
-依存ライブラリ(age、go-keyring、golang.org/x の各パッケージなど)は BSD / MIT のライセンスで、tc-sign のライセンスと両立します。ビルド済みのバイナリと検証ページに含まれるソフトウェアの著作権表示とライセンス文は [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) にまとめています。
+依存ライブラリ(age、go-keyring、golang.org/x の各パッケージなど)は BSD / MIT のライセンスで、mistsign のライセンスと両立します。ビルド済みのバイナリと検証ページに含まれるソフトウェアの著作権表示とライセンス文は [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) にまとめています。

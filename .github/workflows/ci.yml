@@ -64,7 +64,7 @@ jobs:
         run: go test ./...
 
       - name: go build
-        run: go build ./cmd/tc-sign
+        run: go build ./cmd/mistsign
 
   fuzz:
     # 解析処理は OS に依存しないので、ファジングは Linux だけで短時間回す

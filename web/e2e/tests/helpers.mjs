@@ -21,7 +21,7 @@ export function loadFixtures() {
 }
 
 export async function installNetworkGuard(context, baseURL, { observeTcNote = false, workerProbe = '' } = {}) {
-  const published = Boolean(process.env.TC_SIGN_E2E_BASE_URL);
+  const published = Boolean(process.env.MISTSIGN_E2E_BASE_URL);
   const base = new URL(baseURL);
   const workerURL = new URL('worker.js', base).href;
   const externalRequests = [];
