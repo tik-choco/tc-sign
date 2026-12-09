@@ -42,6 +42,11 @@
     requireTimestampInput: document.getElementById('require-timestamp-input'),
 
     verifyBtn: document.getElementById('verify-btn'),
+
+    themeBtn: document.getElementById('theme-btn'),
+    themeIcon: document.getElementById('theme-icon'),
+    clearFilesBtn: document.getElementById('clear-files-btn'),
+    fileHint: document.getElementById('file-hint'),
   };
 
   let wasmModule = null;
@@ -66,6 +71,41 @@
     revocation: '失効文書',
     content: '対象ファイル',
   };
+
+  // 表示の色。OS の設定に合わせる → 明るい → 暗い の順に切り替える。
+  // 同じオリジンの他のアプリと共有される保存領域は使わないので、選んだ色は保存しない。
+  const THEMES = [
+    { mode: 'auto', icon: '◐', label: '表示の色: OS の設定に合わせる' },
+    { mode: 'light', icon: '☀', label: '表示の色: 明るい' },
+    { mode: 'dark', icon: '☾', label: '表示の色: 暗い' },
+  ];
+  const THEME_COLORS = { light: '#f6f7f9', dark: '#0d0e12' };
+  let themeIndex = 0;
+
+  function applyTheme() {
+    const theme = THEMES[themeIndex];
+    const root = document.documentElement;
+    if (theme.mode === 'auto') {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = theme.mode;
+    }
+    // ブラウザのツールバーの色も合わせる
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+      const media = meta.getAttribute('media') || '';
+      const osDark = media.includes('dark');
+      const effective = theme.mode === 'auto' ? (osDark ? 'dark' : 'light') : theme.mode;
+      meta.setAttribute('content', THEME_COLORS[effective]);
+    }
+    els.themeIcon.textContent = theme.icon;
+    els.themeBtn.setAttribute('aria-label', theme.label + '(押すと切り替え)');
+    els.themeBtn.title = theme.label;
+  }
+
+  function setEngineStatus(text, state) {
+    els.engineStatus.textContent = text;
+    els.engineStatus.dataset.state = state;
+  }
 
   function formatSize(bytes) {
     if (bytes < 1024) return bytes + ' B';
@@ -123,6 +163,27 @@
     renderFileList();
   }
 
+  function clearFiles() {
+    fileEntries = [];
+    renderFileList();
+  }
+
+  // 検証に足りないものを、選んだファイルの一覧の下に案内する
+  function fileHintText() {
+    const hasSignature = fileEntries.some((e) => e.role === 'signature');
+    const contentCount = fileEntries.filter((e) => e.role === 'content').length;
+    if (!hasSignature && contentCount === 0) {
+      return '検証する対象ファイルと、署名ファイル(.tcsig)を選んでください。';
+    }
+    if (!hasSignature) {
+      return '署名ファイル(.tcsig)がまだ選ばれていません。';
+    }
+    if (contentCount === 0) {
+      return '署名した対象ファイルがまだ選ばれていません。';
+    }
+    return '';
+  }
+
   function removeFile(id) {
     fileEntries = fileEntries.filter((entry) => entry.id !== id);
     renderFileList();
@@ -141,6 +202,9 @@
       return;
     }
     els.fileListWrap.hidden = false;
+    const hint = fileHintText();
+    els.fileHint.textContent = hint;
+    els.fileHint.hidden = hint === '';
     for (const entry of fileEntries) {
       const li = document.createElement('li');
       li.className = 'file-list-item';
@@ -150,6 +214,7 @@
 
       const badge = document.createElement('span');
       badge.className = 'file-role';
+      badge.dataset.role = entry.role;
       badge.textContent = ROLE_LABELS[entry.role] || 'ファイル';
 
       const name = document.createElement('span');
@@ -168,6 +233,7 @@
       removeBtn.type = 'button';
       removeBtn.className = 'btn btn-small';
       removeBtn.textContent = '取り除く';
+      removeBtn.setAttribute('aria-label', entry.file.name + ' を取り除く');
       removeBtn.addEventListener('click', () => removeFile(entry.id));
 
       li.appendChild(info);
@@ -311,6 +377,14 @@
     }
   }
 
+  // 検証ボタンは画面の下にあるので、結果が出たら総合結果まで戻して読み上げの位置も移す
+  function revealResult() {
+    const reduceMotion = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    els.resultSection.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    els.resultSection.focus({ preventScroll: true });
+  }
+
   function showStartError(message) {
     showExplanation(
       {
@@ -356,7 +430,7 @@
 
       if (msg.type === 'ready') {
         workerReady = true;
-        els.engineStatus.textContent = '準備完了(読み込み後は通信を切っても検証できます)';
+        setEngineStatus('準備完了(読み込み後は通信を切っても検証できます)', 'ready');
         if (!verifying) {
           els.verifyBtn.disabled = false;
         }
@@ -366,7 +440,7 @@
       if (msg.type === 'init-error' || msg.type === 'fatal') {
         workerReady = false;
         setVerifyingState(false, 0);
-        els.engineStatus.textContent = msg.error || '検証プログラムの起動に失敗しました';
+        setEngineStatus(msg.error || '検証プログラムの起動に失敗しました', 'error');
         showStartError(msg.error || '検証プログラムの起動に失敗しました');
         return;
       }
@@ -393,6 +467,7 @@
         } else {
           showStartError('検証結果を受け取れませんでした');
         }
+        revealResult();
         return;
       }
 
@@ -400,6 +475,7 @@
         activeVerifyId = null;
         setVerifyingState(false, 0);
         showStartError(msg.error || '検証中にエラーが発生しました');
+        revealResult();
       }
     });
 
@@ -409,7 +485,7 @@
       workerReady = false;
       setVerifyingState(false, 0);
       const text = '検証用 Worker でエラーが発生しました: ' + (err.message || '');
-      els.engineStatus.textContent = text;
+      setEngineStatus(text, 'error');
       showStartError(text);
     });
 
@@ -452,7 +528,7 @@
       spawnWorker();
     } catch (err) {
       const text = '検証プログラムを読み込めませんでした: ' + String(err);
-      els.engineStatus.textContent = text;
+      setEngineStatus(text, 'error');
       showStartError(text);
     }
   }
@@ -500,6 +576,7 @@
     const resolved = await resolveContentCandidate(sigEntry ? sigEntry.file : null, contentCandidates);
     if (resolved.error) {
       showStartError(resolved.error);
+      revealResult();
       return;
     }
 
@@ -529,7 +606,7 @@
     if (!verifying) return;
     activeVerifyId = null;
     setVerifyingState(false, 0);
-    els.engineStatus.textContent = '検証を中止しました。検証プログラムを再起動しています…';
+    setEngineStatus('検証を中止しました。検証プログラムを再起動しています…', 'loading');
     showStartError('検証を中止しました。');
     spawnWorker();
   }
@@ -579,12 +656,32 @@
     renderSignersSelected();
   });
 
+  els.themeBtn.addEventListener('click', () => {
+    themeIndex = (themeIndex + 1) % THEMES.length;
+    applyTheme();
+  });
+
+  els.clearFilesBtn.addEventListener('click', () => {
+    clearFiles();
+  });
+
+  // ドロップ領域にフォーカスがあるときは Enter / Space でファイルを選べるようにする
+  els.dropZone.addEventListener('keydown', (event) => {
+    if (event.target !== els.dropZone) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      els.fileInput.click();
+    }
+  });
+
   els.dropZone.addEventListener('dragover', (event) => {
     event.preventDefault();
     els.dropZone.classList.add('is-dragover');
   });
 
-  els.dropZone.addEventListener('dragleave', () => {
+  els.dropZone.addEventListener('dragleave', (event) => {
+    // 子要素への移動では枠の強調を消さない
+    if (event.relatedTarget && els.dropZone.contains(event.relatedTarget)) return;
     els.dropZone.classList.remove('is-dragover');
   });
 
@@ -608,5 +705,6 @@
     downloadResultJson();
   });
 
+  applyTheme();
   void initEngine();
 })();

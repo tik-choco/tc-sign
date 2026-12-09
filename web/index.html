@@ -5,19 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __TC_SIGN_BASE__ 'wasm-unsafe-eval'; style-src __TC_SIGN_BASE__; connect-src __TC_SIGN_BASE__; worker-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>tc-sign 署名検証</title>
+  <meta name="description" content="TC Sign の署名ファイル(.tcsig)を、ファイルを送信せずにブラウザの中だけで検証します。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
+  <title>TC Sign 署名検証</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <h1>tc-sign 署名検証</h1>
-    <p class="subtitle">受け取ったファイルと署名ファイル(.tcsig)をブラウザの中だけで検証します。</p>
+  <a class="skip-link" href="#files-heading">ファイルの選択へ移動</a>
+
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">✓</span>
+        <span class="brand-text">
+          <span class="brand-name">TC Sign</span>
+          <span class="brand-sub">署名検証</span>
+        </span>
+      </div>
+      <div class="header-actions">
+        <span class="offline-badge" title="選んだファイルはどこにも送信しません">ブラウザ内で検証</span>
+        <button type="button" id="theme-btn" class="btn btn-ghost btn-icon" aria-label="表示の色: OS の設定に合わせる" title="表示の色: OS の設定に合わせる">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+      </div>
+    </div>
   </header>
+
+  <div class="site-header">
+    <h1>署名を検証する</h1>
+    <p class="subtitle">受け取ったファイルと署名ファイル(.tcsig)をブラウザの中だけで検証します。</p>
+  </div>
 
   <main class="container">
     <!-- 総合結果(ページのいちばん上に 1 つだけ表示) -->
-    <section id="result-section" class="result-card" aria-live="polite" hidden>
+    <section id="result-section" class="result-card" aria-live="polite" tabindex="-1" hidden>
       <div id="result-headline" class="result-headline"></div>
       <p id="result-detail" class="result-detail" hidden></p>
 
@@ -52,7 +76,7 @@
 
     <!-- 読み込み・進捗表示 -->
     <section id="status-section" class="status-bar" aria-live="polite">
-      <p id="engine-status" class="engine-status">検証プログラムを読み込んでいます…</p>
+      <p id="engine-status" class="engine-status" data-state="loading">検証プログラムを読み込んでいます…</p>
       <div id="progress-wrap" class="progress-wrap" hidden>
         <progress id="verify-progress" max="100" value="0"></progress>
         <div class="progress-row">
@@ -64,8 +88,9 @@
 
     <!-- ファイル入力 -->
     <section class="panel" aria-labelledby="files-heading">
-      <h2 id="files-heading">1. ファイルを選ぶ</h2>
-      <div id="drop-zone" class="drop-zone" tabindex="0" role="region" aria-label="ファイルのドロップ領域">
+      <h2 id="files-heading" tabindex="-1"><span class="step-num" aria-hidden="true">1</span>ファイルを選ぶ</h2>
+      <div id="drop-zone" class="drop-zone" tabindex="0" role="region" aria-label="ファイルのドロップ領域(Enter キーでファイルを選べます)">
+        <span class="drop-icon" aria-hidden="true">⇪</span>
         <p class="drop-text">ここにファイルと署名ファイル(.tcsig)をドラッグ、または下のボタンから選びます。</p>
         <p class="drop-hint">まとめて選ぶことも、1 つずつ追加することもできます。</p>
         <div class="picker-row">
@@ -75,14 +100,18 @@
       </div>
 
       <div id="file-list-wrap" class="file-list-wrap" hidden>
-        <h3>選んだファイル</h3>
+        <div class="file-list-head">
+          <h3>選んだファイル</h3>
+          <button type="button" id="clear-files-btn" class="btn btn-small btn-ghost">すべて取り除く</button>
+        </div>
         <ul id="file-list" class="file-list"></ul>
+        <p id="file-hint" class="file-hint" hidden></p>
       </div>
     </section>
 
     <!-- 相手から知らされた DID の照合欄 -->
     <section class="panel" aria-labelledby="expect-heading">
-      <h2 id="expect-heading">2. 相手から知らされた DID(任意・推奨)</h2>
+      <h2 id="expect-heading"><span class="step-num" aria-hidden="true">2</span>相手から知らされた DID<span class="tag">任意・推奨</span></h2>
       <label for="expect-did" class="field-label">
         署名した本人を確かめるには、相手から(メールや契約書など、このファイルとは別の方法で)知らされた DID を貼り付けてください。
       </label>
@@ -136,13 +165,14 @@
 
     <!-- 外部送信しない説明 -->
     <section class="privacy-box" aria-labelledby="privacy-heading">
-      <h2 id="privacy-heading">ファイルは外部に送信しません</h2>
+      <h2 id="privacy-heading"><span class="privacy-icon" aria-hidden="true">🔒</span>ファイルは外部に送信しません</h2>
       <p>このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(__TC_SIGN_BASE_LABEL__ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p>tc-sign — ソースコード・ライセンス: リポジトリ同梱の LICENSE / THIRD_PARTY_NOTICES を参照してください。</p>
+    <p>TC Sign — ソースコード: github.com/tik-choco/tc-sign</p>
+    <p>ライセンス: リポジトリ同梱の LICENSE / THIRD_PARTY_NOTICES を参照してください。</p>
   </footer>
 </body>
 </html>

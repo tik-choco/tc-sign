@@ -244,7 +244,7 @@ func Verify(token []byte, digest [32]byte, roots *x509.CertPool, now time.Time) 
 		GenTime:     tst.GenTime.UTC(),
 		Accuracy:    tst.Accuracy,
 		HasAccuracy: tst.HasAccuracy,
-		TSA:         signerCert.Subject.String(),
+		TSA:         formatName(signerCert.Subject),
 	}, nil
 }
 
