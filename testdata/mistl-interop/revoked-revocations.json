@@ -1,0 +1,14 @@
+{
+  "fromId": "did:key:z6MkvAf9RMMPN7J9UBZe3GnU5A1ycYvHpnZmnnLkguYVWdLM",
+  "issuedAt": "2026-12-09T14:53:24.173Z",
+  "revoked": [
+    {
+      "leaf": "did:key:z6MknTNSpASv7iLU7gzA5TghUvx5U5neeofVvg3iq3vnr7ox",
+      "reason": "dummy e2e revoke",
+      "revokedAt": "2026-12-09T14:53:24.173Z"
+    }
+  ],
+  "signature": "JdrBEyeKStRz8-n0c3gpubNHcV_iB6NLbz3Gz0Do32XBDuPBbU5Uft5uvnu4rHAdXnCybp8q7N_hRcnx4zllCg",
+  "type": "tc-sign:revocation",
+  "v": 1
+}

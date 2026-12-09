@@ -1,0 +1,21 @@
+{
+  "comment": "e2e before revoke",
+  "delegation": {
+    "exp": "2027-02-07T14:53:18.723Z",
+    "iat": "2026-12-09T14:53:18.723Z",
+    "leaf": "did:key:z6MknTNSpASv7iLU7gzA5TghUvx5U5neeofVvg3iq3vnr7ox",
+    "root": "did:key:z6MkvAf9RMMPN7J9UBZe3GnU5A1ycYvHpnZmnnLkguYVWdLM",
+    "sig": "SHLOKht6ABzDVuqDOdTbnmMWj6XRL6oJBAu3aOEnSJYjcFRnS9ns2pqztjoMSy2f8DWguiBO6mYGRfFGGXN4DQ",
+    "v": 1
+  },
+  "file": {
+    "name": "revoked.txt",
+    "sha256": "e75b2db48c32e903d1ba549b0937429905a0c92c25d2a68a6b0ef7f9aacf1971",
+    "size": 22
+  },
+  "fromId": "did:key:z6MknTNSpASv7iLU7gzA5TghUvx5U5neeofVvg3iq3vnr7ox",
+  "signature": "PdMoNsUVfXO6fUN1HLT9ntUePY8I6DAKx3hxhiwTYL8GaotwSXo8A23BTL3a90MhBbAlA2Q2U9ij3oXSObUcCw",
+  "signedAt": "2026-12-09T14:53:24.127Z",
+  "type": "tc-sign:signature",
+  "v": 1
+}

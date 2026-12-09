@@ -340,7 +340,7 @@ mistsign は失効文書を自動で取りに行かず、ネットワークに�
 
 ### MISTL のルート DID で失効させる
 
-MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません(`mistl key revoke` は mistl 側で追加する機能で、2026-12-09 時点ではリリース版にも develop にもまだ入っていません。それまでは委任の期限 `--ttl` を短くして期間を限ってください)。
+MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません(`mistl key revoke` は mistl 側で追加中の機能で、2026-12-09 時点では公開済みの mistl 0.4.0-beta.1 にはなく、develop にもまだコミットされていません。公開版では `mistl key revoke` を実行すると `unrecognized subcommand` になるので、それまでは委任の期限 `--ttl` を短くして期間を限ってください)。追加中の mistl で `mistl key link-mistsign` → `mistl sign` → `mistl key revoke` → `mistsign verify --revocations` / `mistl verify --revocations` が無効(終了コード 2)になることを確かめたデータは [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ```sh
 mistl key revoke --leaf "$(mistsign key did)" --reason "鍵の漏えい" -o revocations.json

@@ -191,3 +191,45 @@ func TestMistlInteropRevocation(t *testing.T) {
 		t.Fatalf("別の root の失効が適用されました: %+v", got)
 	}
 }
+
+// mistl key link-mistsign → mistl sign → mistl key revoke を通しで行った検証データ (revoked*)。
+const (
+	revokedRoot = "did:key:z6MkvAf9RMMPN7J9UBZe3GnU5A1ycYvHpnZmnnLkguYVWdLM" // mistl の root
+	revokedLeaf = "did:key:z6MknTNSpASv7iLU7gzA5TghUvx5U5neeofVvg3iq3vnr7ox" // link-mistsign で紐づけた mistsign の leaf
+)
+
+// TestMistlInteropRevokedSignature は、mistl の委任を添付した署名が、
+// 同じ root が mistl key revoke で発行した失効文書を渡すと無効 (終了コード 2) になり、
+// 渡さなければ有効のままであることを、実際の mistl の出力で確かめます。
+func TestMistlInteropRevokedSignature(t *testing.T) {
+	dir := copyInteropData(t)
+	t.Setenv("MISTSIGN_TSA_ROOTS", "")
+	t.Setenv("TC_SIGN_TSA_ROOTS", "")
+	target := filepath.Join(dir, "revoked.txt")
+	sig := filepath.Join(dir, "revoked.txt.tcsig")
+	revocations := filepath.Join(dir, "revoked-revocations.json")
+
+	decode := func(out string) sign.Result {
+		t.Helper()
+		var got sign.Result
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return got
+	}
+
+	out, _ := commandResult(t, 0, nil, "verify", "--json", "--expect", revokedRoot, "--sig", sig, target)
+	if got := decode(out); !got.Valid || got.Signer.ID != revokedRoot || got.Signer.Leaf != revokedLeaf || !got.Signer.Delegated || got.Revocation != nil {
+		t.Fatalf("失効文書なしで想定外の結果: %s", out)
+	}
+
+	out, _ = commandResult(t, 2, nil, "verify", "--json", "--expect", revokedRoot, "--revocations", revocations, "--sig", sig, target)
+	got := decode(out)
+	if got.Valid || got.Revocation == nil || got.Revocation.Issuer != revokedRoot {
+		t.Fatalf("mistl の失効文書が適用されていません: %s", out)
+	}
+
+	// 別の root の失効文書 (mistl-revocation*.json) は、この署名の判定を変えない。
+	commandResult(t, 0, nil, "verify", "--expect", revokedRoot,
+		"--revocations", filepath.Join(dir, "mistl-revocation-2.json"), "--sig", sig, target)
+}
