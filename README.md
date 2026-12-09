@@ -20,7 +20,7 @@ go build -o tc-sign ./cmd/tc-sign
 
 ## インストール
 
-Go 1.26以上を使用します。リポジトリを取得せずにインストールするには、次のコマンドを実行します。
+Go 1.26以上を使用します。Goが入っていない場合は [go.dev/dl](https://go.dev/dl/) から入手してください。リポジトリを取得せずにインストールするには、次のコマンドを実行します。
 
 ```sh
 go install github.com/tik-choco/tc-sign/cmd/tc-sign@latest

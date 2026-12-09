@@ -168,6 +168,18 @@
       <h2 id="privacy-heading"><span class="privacy-icon" aria-hidden="true">🔒</span>ファイルは外部に送信しません</h2>
       <p>このページは、選んだファイルをどこにも送信しません。検証はこのブラウザの中だけで行います。ページ自身のファイル(__TC_SIGN_BASE_LABEL__ の下)を読み込む以外の通信は、Content-Security-Policy で禁止しています(同じサイトの別のページへの送信も含みます。Chrome・Edge・Firefox・Safari で自動テストにより確かめています)。ページの読み込みが終わった後は、インターネットの接続を切っても検証できます。</p>
     </section>
+
+    <!-- コマンドライン版の案内 -->
+    <section class="cli-box" aria-labelledby="cli-heading">
+      <h2 id="cli-heading">署名を作るには(コマンドライン版 tc-sign)</h2>
+      <p>このページは検証だけを行います。署名の作成、鍵の管理、時刻証明の取得には、コマンドライン版の tc-sign を使います。<a href="https://go.dev/dl/" rel="noopener noreferrer">Go</a> 1.26 以上を入れてから、次のコマンドでインストールします。</p>
+      <pre class="cli-code"><code>go install github.com/tik-choco/tc-sign/cmd/tc-sign@latest</code></pre>
+      <p>インストール後の使い方の例です。</p>
+      <pre class="cli-code"><code>tc-sign key generate          # 署名鍵を作る
+tc-sign report.pdf            # 署名する → report.pdf.tcsig
+tc-sign report.pdf.tcsig      # 検証する</code></pre>
+      <p>インストール先を PATH に加える方法などは、<a href="https://github.com/tik-choco/tc-sign#インストール" rel="noopener noreferrer">README のインストールの説明</a>を参照してください。</p>
+    </section>
   </main>
 
   <footer class="site-footer">
