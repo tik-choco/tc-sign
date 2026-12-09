@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +133,61 @@ func TestMistlInteropRevocationIssuer(t *testing.T) {
 	}
 	if !got.Valid || got.Revocation != nil || len(got.RevocationNotices) != 1 || got.RevocationNotices[0].Issuer != other.DID {
 		t.Fatalf("root 以外の失効が判定に使われました: %s", out)
+	}
+}
+
+// mistl key revoke の検証データ (mistl-revocation*.json の発行者と、失効させた leaf)。
+const (
+	revokeRoot = "did:key:z6MkmSmF89gEvVNRMo8G6skHMQbpTyw4aHZaikZyg6umf8dp" // mistl の root
+	revokeLeaf = "did:key:z6MkgAkTfxYZttmJ1Yon2sbMfV6Vy79uH6RDirxsxSUMRBCv" // 失効させた mistsign の leaf
+)
+
+// TestMistlInteropRevocation は、mistl のデーモンがルート鍵で署名した失効文書 (mistl key revoke の出力) を
+// mistsign が同じ tc-sign:revocation v1 として読めること、改ざんを検出すること、
+// 別の root の委任を持つ署名には適用しないことを確かめます。
+func TestMistlInteropRevocation(t *testing.T) {
+	dir := copyInteropData(t)
+	read := func(name string) []byte {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	first, second := read("mistl-revocation.json"), read("mistl-revocation-2.json")
+	revokedAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	// 形式と署名は mistsign の検証に通り、2 通目は 1 通目の項目を引き継いでいる。
+	for name, tc := range map[string]struct {
+		data  []byte
+		count int
+	}{"mistl-revocation.json": {first, 1}, "mistl-revocation-2.json": {second, 2}} {
+		parsed, err := sign.ParseRevocation(tc.data)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if parsed.Issuer != revokeRoot || len(parsed.Revoked) != tc.count || parsed.Revoked[0].Leaf != revokeLeaf || !parsed.Revoked[0].RevokedAt.Equal(revokedAt) {
+			t.Fatalf("%s: 想定外の内容: %+v", name, parsed)
+		}
+	}
+
+	// 署名した内容を書き換えると、失効文書として受け付けない。
+	tampered := strings.Replace(string(first), "dummy leak test", "dummy leak test!", 1)
+	if tampered == string(first) {
+		t.Fatal("書き換える箇所が見つかりません")
+	}
+	if _, err := sign.ParseRevocation([]byte(tampered)); err == nil {
+		t.Fatal("改ざんした失効文書が受け付けられました")
+	}
+
+	// 別の root (interopRoot) の委任を持つ署名には適用しない。
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	got, err := sign.VerifyFile(filepath.Join(dir, "sample.txt"), filepath.Join(dir, "mistsign-delegated.tcsig"),
+		sign.VerifyOptions{Expect: interopRoot, Now: now, Revocations: [][]byte{first, second}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Valid || got.Revocation != nil || len(got.RevocationNotices) != 0 {
+		t.Fatalf("別の root の失効が適用されました: %+v", got)
 	}
 }

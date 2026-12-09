@@ -1,0 +1,14 @@
+{
+  "fromId": "did:key:z6MkmSmF89gEvVNRMo8G6skHMQbpTyw4aHZaikZyg6umf8dp",
+  "issuedAt": "2026-12-09T14:45:25.682Z",
+  "revoked": [
+    {
+      "leaf": "did:key:z6MkgAkTfxYZttmJ1Yon2sbMfV6Vy79uH6RDirxsxSUMRBCv",
+      "reason": "dummy leak test",
+      "revokedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "signature": "RGkOxFc1MtG-7V4KyzVq8nOoHfTHozEaqty2pPytFkrVeTU8413gKi_QoSuZR6OLy3ZarvLW_CukwuoFwBw9Cw",
+  "type": "tc-sign:revocation",
+  "v": 1
+}

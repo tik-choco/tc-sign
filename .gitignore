@@ -11,6 +11,9 @@ coverage.*
 # 署名・鍵・作業データ (テスト以外で作ったものはリポジトリに入れない)
 *.tcsig
 *.msagreement
+# テストが読む公開の検証データは入れる
+!testdata/**/*.tcsig
+!testdata/**/*.msagreement
 identity.age
 identity.age.bak-*
 key.pkcs8.b64

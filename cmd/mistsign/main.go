@@ -49,7 +49,6 @@ const usage = `mistsign - ファイル電子署名 CLI
   mistsign key unlink
   mistsign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
   mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file ファイル] [--keystore ディレクトリ]
-  mistsign key revoke --root-key 入力|- [--import-passphrase-file ファイル] --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力]
   mistsign version
   mistsign help
 
@@ -64,9 +63,10 @@ MISTL と使う場合:
   mistsign の鍵を MISTL のルート DID に紐づけると、署名は MISTL の DID のものとして検証されます。
     mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -
   (mistl の開発版では mistl key link-mistsign でも同じことができ、mistl sign / mistl verify は mistsign を呼び出します)
-  MISTL のルート DID で委任を失効させるには、mistl key export の出力を key revoke --root-key に渡します。
-    mistl key export | mistsign key revoke --root-key - --import-passphrase-file ファイル --leaf DID
-  時刻証明・失効・署名者の一覧・合意は mistsign だけが扱います。
+  MISTL のルート DID からの委任を失効させる文書は、ルート鍵を持つ mistl が発行します(mistl 側で追加予定)。
+    mistl key revoke --leaf DID -o revocations.json
+    mistsign verify --revocations revocations.json 署名ファイル
+  時刻証明・失効の適用・署名者の一覧・合意は mistsign だけが扱います。
 `
 
 var errInvalidSignature = errors.New("署名が無効です")
@@ -672,8 +672,6 @@ func revokeKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	reason := fs.String("reason", "", "失効の理由")
 	from := fs.String("from", "", "引き継ぐ失効文書")
 	output := fs.String("o", "", "出力先")
-	rootKey := fs.String("root-key", "", "root の鍵(mistl key export の出力など。鍵ストアには保存しない)")
-	importPassphraseFile := fs.String("import-passphrase-file", "", "取り込み用パスフレーズファイル")
 	if err := parseFlags(fs, args, 0); err != nil {
 		return err
 	}
@@ -682,12 +680,6 @@ func revokeKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	setFlags := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
-	if setFlags["root-key"] && (setFlags["keystore"] || setFlags["password-file"]) {
-		return errors.New("--root-key と --keystore / --password-file は同時に指定できません")
-	}
-	if setFlags["import-passphrase-file"] && !setFlags["root-key"] {
-		return errors.New("--import-passphrase-file は --root-key と一緒に指定してください")
-	}
 	now := time.Now()
 	at := now
 	if setFlags["at"] {
@@ -708,23 +700,13 @@ func revokeKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return fmt.Errorf("失効文書 %q: %w", *from, err)
 		}
 	}
-	var id didkey.Identity
-	if setFlags["root-key"] {
-		// MISTL のルート DID のように、鍵を mistsign の鍵ストアに置かない root でも失効文書を発行できます。
-		imported, err := readImport(*rootKey, *importPassphraseFile, stdin, stderr)
-		if err != nil {
-			return err
-		}
-		id = imported
-	} else {
-		dir, err := keystore.Path(*store)
-		if err != nil {
-			return err
-		}
-		id, err = unlockKey(dir, *passwordFile, stdin, stderr)
-		if err != nil {
-			return err
-		}
+	dir, err := keystore.Path(*store)
+	if err != nil {
+		return err
+	}
+	id, err := unlockKey(dir, *passwordFile, stdin, stderr)
+	if err != nil {
+		return err
 	}
 	defer clear(id.PrivateKey)
 	data, err := sign.IssueRevocation(id.PrivateKey, *leaf, at, reason, previous, now)

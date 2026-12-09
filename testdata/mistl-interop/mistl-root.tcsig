@@ -1,0 +1,13 @@
+{
+  "comment": "signed by mistl sign",
+  "file": {
+    "name": "sample.txt",
+    "sha256": "b7af5dbeb3c9045ecae234e2f3654c863106fb757e23ee981c298f2a92282cb7",
+    "size": 32
+  },
+  "fromId": "did:key:z6MkmRskKSGyh2WRP311b39PDKuSKWVm8MRxq2hn96qobHxv",
+  "signature": "A8CO-5VKrUCIo21xNTTpHXiDcWI7ZH7tZGS8KvXFOnkAkcDtkECQ4ASzXfa1VJDg88drxpgXn16_8e1NBCDcCQ",
+  "signedAt": "2026-12-09T13:29:42.637Z",
+  "type": "tc-sign:signature",
+  "v": 1
+}

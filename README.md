@@ -6,10 +6,10 @@ Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズ�
 
 | | MISTL (`mistl`) | mistsign |
 | --- | --- | --- |
-| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate` / `mistl key link-mistsign`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効、署名者の一覧、合意(依頼・同意・まとめ・検証) |
+| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate` / `mistl key link-mistsign`)と失効文書の発行(`mistl key revoke`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効の適用(と mistsign の鍵を root にした失効文書の発行)、署名者の一覧、合意(依頼・同意・まとめ・検証) |
 | 署名 | `mistl sign` / `mistl verify` は PATH 上の `mistsign sign` / `mistsign verify` を同じ引数で実行するだけ(mistl 自身は署名しない) | 署名に関する機能はここに置く |
 
-署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。委任の失効も、MISTL のルート鍵を一時的に渡して mistsign で発行します([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
+署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。委任を失効させる文書は、ルート鍵を持つ mistl が `mistl key revoke` で同じ形式で発行し、mistsign はそれを検証に使います。ルート鍵を mistl の外に書き出す必要はありません([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
 
 `mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl の開発版(develop)にあり、公開済みの mistl 0.4.0-beta.1 にはありません。0.4.0-beta.1 では `mistl key delegate` と `mistsign key link` で紐づけ、署名・検証は `mistsign` を直接使います。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
@@ -323,20 +323,33 @@ mistsign verify --revocations revocations.json --tsa-roots tsa-root.pem report.p
 
 失効文書の root と署名に記載された委任の root が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。委任なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
 
-失効の開始時刻は root の自己申告で、過去の日時も指定できます。root が後から失効を発行し、自分に不利な署名を無効にすることもできます。どの失効文書を適用するかは検証する人が選び、`--revocations` は複数回指定できます。配布方法は利用者に任せます。
+失効の開始時刻は root の自己申告で、過去の日時も指定できます。root が後から失効を発行し、自分に不利な署名を無効にすることもできます。どの失効文書を適用するかは検証する人が選び、`--revocations` は複数回指定できます。
+
+### 失効文書の配布・取得・適用
+
+mistsign は失効文書を自動で取りに行かず、ネットワークにも接続しません。次の分担で扱います。
+
+| 段階 | 誰が | どうするか |
+| --- | --- | --- |
+| 発行 | 委任の root | root の鍵を持つ側が発行します。mistsign の鍵が root なら `mistsign key revoke`、MISTL のルート DID なら `mistl key revoke` です。どちらも同じ `tc-sign:revocation` v1 を出力します。 |
+| 配布 | 委任の root | 最新の失効文書を、署名ファイルを渡す相手が見られる場所に置きます(自分のサイト、署名ファイルと同じ配布先、メールなど)。失効文書は追加だけで、新しい文書は以前の項目をすべて含むので、最新の 1 つを配れば足ります。合意の束には `mistsign bundle --revocations` で添付できます。 |
+| 取得 | 検証する人 | 信頼する root の最新の失効文書を、上の配布先から自分で取得します。古い文書を渡されても失効が消えることはありません。 |
+| 適用 | 検証する人 | `mistsign verify --revocations ファイル`(`mistl verify` も同じ)で渡します。文書の署名と、文書の root が署名の委任の root と一致することを確かめてから適用します。 |
+
+失効文書は委任の期限を待たずに leaf を止めるためのもので、委任の期限(`--ttl`、既定 60 日)はこれと別に効きます。
 
 ### MISTL のルート DID で失効させる
 
-MISTL のルート DID の鍵は mistl にあり、mistl は失効文書を作りません。`mistl key export` の出力を `--root-key` で渡すと、ルート鍵を mistsign の鍵ストアに保存せずに失効文書を発行できます(`--keystore` / `--password-file` とは同時に指定できません)。`--root-key -` は標準入力から読みます。暗号化された鍵の取り込み用パスフレーズは `--import-passphrase-file` で指定し、mistl 側の `MISTL_KEY_PASSPHRASE` と一致させます。
+MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません(`mistl key revoke` は mistl 側で追加する機能で、2026-12-09 時点ではリリース版にも develop にもまだ入っていません。それまでは委任の期限 `--ttl` を短くして期間を限ってください)。
 
 ```sh
-export MISTL_KEY_PASSPHRASE=...        # 転送用パスフレーズ(8 文字以上)
-mistl key export | mistsign key revoke --root-key - --import-passphrase-file passphrase.txt \
-  --leaf did:key:z6Mk...(漏れた mistsign の鍵) --reason "鍵の漏えい" -o revocations.json
+mistl key revoke --leaf "$(mistsign key did)" --reason "鍵の漏えい" -o revocations.json
 mistsign verify --expect did:key:z6Mk...(MISTL の DID) --revocations revocations.json report.pdf.tcsig
 ```
 
-失効した leaf の代わりに、`mistsign key generate --force` で新しい鍵を作り、もう一度紐づけてください。失効文書を出さない場合でも、委任は期限(`--ttl`、既定 60 日)を過ぎると署名・検証に使えなくなります。
+mistl は発行した失効を覚えていて、次の `mistl key revoke` の出力には以前の項目も含めます。別の端末で作った失効文書は `--from` で引き継げます。`mistl key delegations` で、発行した委任と失効の状態を確認できます。
+
+失効した leaf の代わりに、`mistsign key generate --force` で新しい鍵を作り、もう一度紐づけてください。
 
 ## mistlとの紐づけ手順
 

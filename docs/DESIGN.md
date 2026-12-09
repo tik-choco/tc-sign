@@ -2,7 +2,7 @@
 
 mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl / mistseed と同じ `did:key`(Ed25519)で、mistl のルート DID と紐づけられます。
 
-署名の機能は mistsign に置き、mistl には重ねて実装しない。mistl が受け持つのは本人のルート DID の保管と委任の発行(`mistl key delegate`)で、mistsign はその委任を `key link` して署名に添付する。mistl の `mistl sign` / `mistl verify` は mistsign を呼び出すだけで(mistl の develop、3a82990 以降。それ以前の開発版 0b8bc35 は同じ `.tcsig` v1 を自分で署名・検証した)、時刻証明・失効・署名者の一覧・合意は mistsign だけが扱う。MISTL のルート DID による失効文書は、`mistl key export` の出力を `key revoke --root-key` に渡して mistsign で作る(§7.2)。両者の相互運用は §6 の「mistl との相互運用」で確かめる。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
+署名の機能は mistsign に置き、mistl には重ねて実装しない。mistl が受け持つのは本人のルート DID の保管と委任の発行(`mistl key delegate`)で、mistsign はその委任を `key link` して署名に添付する。mistl の `mistl sign` / `mistl verify` は mistsign を呼び出すだけで(mistl の develop、3a82990 以降。それ以前の開発版 0b8bc35 は同じ `.tcsig` v1 を自分で署名・検証した)、時刻証明・失効・署名者の一覧・合意は mistsign だけが扱う。MISTL のルート DID による失効文書は、ルート鍵を持つ mistl が `mistl key revoke` で同じ `tc-sign:revocation` v1 を発行し(ルート鍵は mistl の外に出さない)、mistsign はそれを検証に使う(§7.2)。両者の相互運用は §6 の「mistl との相互運用」で確かめる。CLI の作法(自動判定、既存ファイルを上書きしない、パスワードは対話入力か `--password-file`、日本語メッセージ)は [tik-choco/sera](https://github.com/tik-choco/sera) に合わせます。
 
 ## 1. 互換の前提(仕様の正本)
 
@@ -113,7 +113,6 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `mistsign identity [--json]` | 自分の DID を表示する(`key show` と同じ内容) |
 | `mistsign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
 | `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |
-| `mistsign key revoke --root-key 入力\|- [--import-passphrase-file F] --leaf DID ...` | 鍵ストアにない root(`mistl key export` の出力など)で同じ失効文書を書き出す。root の鍵は保存しない |
 | `mistsign key generate [--force] [--storage auto\|keychain\|password] [--password-file F]` | 新しい鍵を作成。既に鍵があればエラー(`--force` で既存を退避して作り直す(§3)) |
 | `mistsign key show [--json]` | DID、作成日時(不明なら省略)、保存方式、リンク中の root と有効期限を表示。パスワード不要。JSON では `storage` に `keychain` または `password` を出力 |
 | `mistsign key did` | DID だけを 1 行で出力(`mistl key delegate --leaf "$(mistsign key did)"` 用) |
@@ -221,7 +220,7 @@ go install ./cmd/mistsign
 - 判定時刻(§7.0)の 4 つの場合: A(確認済みで T を使う)、B(時刻証明なし・未確認で `signedAt` を使う)、C(`signedAt` が T + 5 分を超えて後なら無効。ちょうど 5 分は有効)、D(`signedAt` が T よりずっと前でも無効にせず T で判定する)を、委任の期限・一覧の期間・失効のそれぞれで同じ時刻が使われることと合わせて確かめる
 - 期限後の偽装: 委任の期限後に作られ、`signedAt` を期限内に偽った署名が、時刻証明ありなら root に帰属しない(`--expect root` で終了コード 2)、時刻証明なしなら自己申告として表示され `--require-timestamp` で終了コード 2
 - 未来の `signedAt`: 現在 + 5 分以内は有効、超えたら終了コード 2
-- 失効(§7.2): 失効前の時刻証明付き署名は有効、失効後の時刻証明付き署名と時刻証明なし・未確認の署名は終了コード 2、別の root の失効文書は適用されない、委任なしで署名した失効済みの鍵には注意が出て有効のまま、失効文書の改ざん・署名者の不一致は終了コード 1、複数の失効文書で最も早い失効時刻が使われる、`key revoke --from` の引き継ぎ、`key revoke --root-key` で書き出した鍵から発行した失効の適用と鍵ストアに保存しないこと、mistl の委任を添付した署名に別の root の失効が適用されないこと
+- 失効(§7.2): 失効前の時刻証明付き署名は有効、失効後の時刻証明付き署名と時刻証明なし・未確認の署名は終了コード 2、別の root の失効文書は適用されない、委任なしで署名した失効済みの鍵には注意が出て有効のまま、失効文書の改ざん・署名者の不一致は終了コード 1、複数の失効文書で最も早い失効時刻が使われる、`key revoke --from` の引き継ぎ、`mistl key revoke` の試作が発行した失効文書(testdata/mistl-interop)の形式・署名の検証と改ざんの検出、mistl の委任を添付した署名に別の root の失効が適用されないこと
 - 署名者の一覧(§7.3): 一覧にある署名者は名前を表示、一覧にない署名者は終了コード 2、`root` 行で委任された leaf の署名が同じ名前になること、`root` のない行では委任の署名が合わないこと、`valid-after` / `valid-before` の境界、`types`(省略時は `tc-sign:signature` だけ)、`--name`、引用符とコメント、不明なオプションは終了コード 1、一覧も `--expect` もないと未確認の注意
 - 検証の中核は現在時刻を引数で受け取り、テストは固定の時刻で行う。テストはネットワークに接続しない(TSA への要求は `httptest` のサーバーで確認)
 - テストは `t.TempDir()` と `MISTSIGN_HOME` / `--keystore` を使い、利用者の実際の設定ディレクトリに触れない。キーチェーンは `keyring.MockInit()` / `keyring.MockInitWithError()` を使い、実際の OS キーチェーンには触れない。scrypt はテストでは時間がかかるので、テスト用に work factor を下げる仕組み(パッケージ変数)を用意してよい
@@ -364,7 +363,7 @@ root の鍵で署名した Mist の署名付き wire です。
 - `revokedAt` は「この時刻以降の署名を信用しない」時刻。漏れた疑いのある時点まで遡って指定できる。未来は不可(`issuedAt` + 5 分まで)
 - 最大 1 MiB。数値と文字の検査は署名ファイルと同じ(§2)
 - 失効は取り消せない。古い失効文書が渡されても結果が変わらないよう、失効は追加だけにする。新しい失効文書は以前の項目を含めて作る(`key revoke --from`)
-- 配布方法(自分のサイトに置く、メールで渡すなど)は利用者に任せる
+- 配布の経路(自分のサイトに置く、署名ファイルと同じ場所に置く、メールで渡すなど)は利用者に任せる。発行・配布・取得・適用の分担は下の「配布・取得・適用」
 
 mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で効く P2P のブロードキャスト)とは別の形式にします。mistsign の署名は後日オフラインで検証されるので、「いつから無効か」を文書に持たせ、ファイルとして渡せる必要があるためです。
 
@@ -372,7 +371,7 @@ mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で�
 
 `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]`
 
-- 自分の鍵(root)で署名する。`--root-key` を指定すると、鍵ストアの代わりに `key import` と同じ形式(`mistl key export` の暗号化 JSON など)の鍵で署名し、その鍵は保存しない。MISTL のルート DID の鍵は mistl にあり、mistl は失効文書を作らないため。`--keystore` / `--password-file` とは同時に指定できない
+- 自分の鍵(root)で署名する。mistsign の鍵ストアにない root の鍵は受け取らない。MISTL のルート DID の失効文書は、その鍵を持つ mistl が `mistl key revoke` で発行する(mistl 側の機能で、2026-12-09 時点ではリリース版にも develop にも入っていない。試作では同じ形式・同じ検査で、デーモンが最新の文書を保持して以前の項目を引き継いだ)。ルート鍵を書き出して mistsign に渡す方法は、鍵の保管先を増やすので採らない
 - `--at` の既定は現在時刻。`--from` を指定すると、その文書(自分が発行したもので、署名が有効なもの)の項目を引き継いで追加する。同じ leaf が既にあれば、早いほうの `revokedAt` を残す
 - `-o` 省略時は標準出力。既存の出力先は上書きしない
 
@@ -389,6 +388,19 @@ mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で�
 `delegation` を外して署名し直された場合は失効が適用されませんが、上の注意が出ます。また署名は root に帰属しないので、`--expect <root>` や署名者の一覧の `root` 行(§7.3)で確認していれば無効になります。root の鍵自体の失効は扱いません(検証する人が一覧から外す運用とする)。
 
 **位置づけ**: 失効の開始時刻 `revokedAt` は root の自己申告で、過去の日時も指定できます。root が後から失効を出して、自分に不利な署名(時刻証明のない署名)を無効にすることもできます。どの失効文書を適用するかは検証する人が選ぶもので、mistsign が自動で取得・適用することはありません。この点を README に書きます。
+
+#### 配布・取得・適用
+
+失効文書のために新しい配布の仕組み(サーバー、P2P の通知、自動取得)は作らない。失効文書は署名付きのファイルで、誰が運んでも改ざんは検証で分かるため、既存の受け渡しの経路に乗せる。
+
+| 段階 | 担当 | 内容 |
+| --- | --- | --- |
+| 発行 | 委任の root の鍵を持つもの | mistsign の鍵が root なら `mistsign key revoke`、MISTL のルート DID なら `mistl key revoke`。どちらも追加だけで、新しい文書は以前の項目を含む |
+| 配布 | root の持ち主 | 最新の 1 つを、署名ファイルの受け取り手が見られる場所に置く。合意の束(§10)には `bundle --revocations` で収められ、束の検証で適用される |
+| 取得 | 検証する人 | 信頼する root の配布先から自分で取得する。mistsign は取得しない(検証はオフライン) |
+| 適用 | mistsign | `verify --revocations`(`mistl verify` は mistsign を呼ぶので同じ)。検証ページも同じ文書を受け取る。下の検証規則で、文書の root と委任の root が一致するものだけを適用する |
+
+P2P メッセージの DelegationV1(protocol の `did-delegation.md`、失効リストを持たず期限で切れる)と mistl の `mistl-cap-revoke-v1` には、この文書を使わない。失効文書はファイル署名を後から検証するための任意の追加文書で、期限による失効はそのまま効く。
 
 **ssh との違い**: `ssh-keygen -Y verify -r` の失効ファイルは検証する人のローカルの設定で、署名がなく、載った鍵は時刻に関係なく拒否されます。mistsign の失効文書は root の持ち主が配布するものなので root の署名を付け、時刻証明で失効前と示せる署名は有効のまま残します(過去に正しく出した請求書などを無効にしないため)。
 

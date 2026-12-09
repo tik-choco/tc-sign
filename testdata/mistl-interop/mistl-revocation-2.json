@@ -1,0 +1,19 @@
+{
+  "fromId": "did:key:z6MkmSmF89gEvVNRMo8G6skHMQbpTyw4aHZaikZyg6umf8dp",
+  "issuedAt": "2026-12-09T14:45:33.647Z",
+  "revoked": [
+    {
+      "leaf": "did:key:z6MkgAkTfxYZttmJ1Yon2sbMfV6Vy79uH6RDirxsxSUMRBCv",
+      "reason": "dummy leak test",
+      "revokedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "leaf": "did:key:z6MkhjYfjZ7EzEB2USVs2KvKX2gRFrPMEwwGipUbZp7FMXFP",
+      "reason": "second",
+      "revokedAt": "2026-12-09T14:45:33.647Z"
+    }
+  ],
+  "signature": "cveCvb0qRVwJZUz_lYGPU-YwKCJdS74q13fzLl1FV7X_SjDPyv4dhoGYWBXOU9w8twdTZiRRQqmSF5Ssy-KnDg",
+  "type": "tc-sign:revocation",
+  "v": 1
+}
