@@ -31,7 +31,7 @@ const usage = `mistsign - ファイル電子署名 CLI
 使い方:
   mistsign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--signers ファイル [--name 名前]] 入力
   mistsign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
-  mistsign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
+  mistsign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--direct-only] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
   mistsign inspect [--json] 署名ファイル
   mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 14d] [--media-type 種類] [-o 出力] 入力
   mistsign identity [--json]
@@ -176,7 +176,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	var output, comment, passwordFile, store, sigPath, expect string
 	var tsaURL, tsaRoots, timestampFile, signersFile, signerName string
 	var revocations revocationPaths
-	var noDelegation, asJSON, withTimestamp, requireTimestamp bool
+	var noDelegation, asJSON, withTimestamp, requireTimestamp, directOnly bool
 	if command != "verify" {
 		fs.StringVar(&output, "o", "", "出力先")
 		fs.StringVar(&comment, "comment", "", "署名に含めるコメント")
@@ -194,6 +194,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 		fs.StringVar(&timestampFile, "timestamp-file", "", "時刻証明ファイル")
 		fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
+		fs.BoolVar(&directOnly, "direct-only", false, "委任された鍵による署名を認めない(本人の鍵の署名だけを認める)")
 		fs.Var(&revocations, "revocations", "失効文書のファイル(複数回指定可)")
 	}
 	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
@@ -223,7 +224,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 				}
 			}
 		} else {
-			for _, name := range []string{"sig", "expect", "signers", "name", "json", "timestamp-file", "require-timestamp", "revocations"} {
+			for _, name := range []string{"sig", "expect", "signers", "name", "json", "timestamp-file", "require-timestamp", "direct-only", "revocations"} {
 				if setFlags[name] {
 					return fmt.Errorf("署名では --%s オプションは指定できません", name)
 				}
@@ -242,7 +243,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		}
 		fmt.Fprintln(stderr, "検証:", input)
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
-		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp}
+		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp, DirectOnly: directOnly}
 		return runVerification(input, sigPath, signersFile, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], inputIsSignature, asJSON, revocations, opts, stdout)
 	}
 	var includedComment *string

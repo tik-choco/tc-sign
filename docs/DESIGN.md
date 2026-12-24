@@ -36,6 +36,8 @@ did:key を読む段階(`didkey.ToPublicKey`)で、次の公開鍵を拒否し�
 7. sig が root の鍵で検証できる
 8. 期待する leaf の指定があれば一致する
 
+`v` が 1 の委任には用途を示すフィールドがなく、root がどの用途のために発行したかは検証者に分かりません。委任を受け入れるかは検証者が選びます。`.tcsig` と合意のどちらの検証も、既定では受け入れ、`--direct-only` では認めません。用途を持つ委任の形式はまだ決まっておらず、対応していません。`v` が 1 でない委任は規則 1 で無効になります。
+
 ## 2. 署名ファイル `.tcsig`
 
 分離署名(detached)を JSON 1 個で表します。mistseed の `signWireWithDelegation` が作る wire と同じ形なので、ブラウザ側は mistseed の `verifyWire` / `resolveWireSender` でそのまま検証できます。
@@ -69,7 +71,7 @@ did:key を読む段階(`didkey.ToPublicKey`)で、次の公開鍵を拒否し�
 5. `signedAt` が検証時の現在時刻 + 5 分より後なら失敗(時刻証明の有無によらない。§7.1)
 6. 時刻証明(§7.1)の状態を決め、判定時刻 t を定める(定義は §7.0)。信頼するルート証明書があるのに時刻証明が検査に通らなければ失敗。`--require-timestamp` があり、時刻証明が確認済みでなければ失敗
 7. `delegation` があれば検証規則 1〜8 を **判定時刻 t**、期待 leaf = `fromId` で適用。通れば署名者を root に帰属。通らなければ署名自体は有効のまま「委任は無効(署名者は leaf 鍵として扱う)」と表示(mistseed の `resolveWireSender` と同じく、悪い委任は leaf に格下げ)
-8. 失効文書(§7.2)が渡されていれば、該当する失効があるか確認する。該当すれば、時刻証明で失効時刻より前に存在したと示せる署名だけを有効とし、それ以外は失敗
+8. 失効文書(§7.2)が渡されていれば、該当する失効があるか確認する。該当すれば、時刻証明で失効時刻より前に存在したと示せる署名だけを有効とし、それ以外は失敗。`--direct-only` があり、`delegation` が付いていれば(有効か無効かによらず)ここで失敗
 9. `--expect <DID>` があれば、帰属先(委任が有効なら root、なければ leaf)か leaf のどちらかが一致すること。一致しなければ失敗
 10. 署名者の一覧(§7.3)が渡されていれば、合う行があること。なければ失敗。あれば名前を表示する。一覧も `--expect` もなければ「署名者が誰かは確認していない」と表示する
 
@@ -113,7 +115,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 |---|---|
 | `mistsign [-o 出力] [--comment 文] [--password-file F] 入力` | 自動判定。入力が署名ファイルなら検証、それ以外は署名 |
 | `mistsign sign [-o 出力.tcsig] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots F] [--password-file F] 入力` | 署名。既定の出力は `<入力>.tcsig`。既存の出力先は上書きしない。`--timestamp` で時刻証明も取得し `<出力>.tst` に保存(§7.1。ネットワークに接続する。URL は `--tsa` か `MISTSIGN_TSA`) |
-| `mistsign verify [--sig 署名ファイル] [--expect DID] [--signers F] [--name 名前] [--timestamp-file F] [--require-timestamp] [--tsa-roots F] [--revocations F ...] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig`。時刻証明は `--timestamp-file` か、なければ `<署名ファイル>.tst` を読む。ネットワークには接続しない(§7) |
+| `mistsign verify [--sig 署名ファイル] [--expect DID] [--signers F] [--name 名前] [--timestamp-file F] [--require-timestamp] [--direct-only] [--tsa-roots F] [--revocations F ...] [--json] 入力` | 検証。入力が `.tcsig` なら対象は末尾の `.tcsig` を除いたパス。入力が通常ファイルなら署名は `--sig` か `<入力>.tcsig`。時刻証明は `--timestamp-file` か、なければ `<署名ファイル>.tst` を読む。`--direct-only` は委任による署名を認めない(§1)。ネットワークには接続しない(§7) |
 | `mistsign inspect [--json] 署名ファイル` | 対象ファイルを読まずに署名ファイルの中身を表示する。形式と電子署名(署名ファイル自身との一致)は確かめ、壊れていれば終了コード 2。対象ファイルとの一致・時刻証明・失効・本人確認は確かめない。委任は署名者が申告した署名日時で有効かを表示する |
 | `mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 期間] [--media-type 種類] [-o 出力] 入力` | 署名依頼。mistsign の `docs/AGREEMENT.md` の提案 `mistsign:agreement` v1(未署名)を `<入力>.msagreement` に書き出し、合意 ID を表示する。当事者は自分(`requester`、proposer)と `--to`(`signer`)、成立条件は `{"mode":"roles","required":{"signer":<人数>}}`、`timePolicy` は `self-declared-ok`。条件は既定で対象ファイル(`{"mode":"subject","subjectId":"document"}`)、`--terms` で inline の text/plain。用途の既定は `mistsign:contract`。nonce は 16 byte の乱数。正規化は stablejson(§1)で、mistsign の §3.1 の例の合意 ID と一致することをテストで確かめる |
 | `mistsign accept\|reject\|withdraw [--comment 文] [--no-delegation] [--password-file F] [--keystore D] [-o 出力] 提案` | 提案への意思表示に署名し `<提案から .msagreement を除いたもの>.msdecision` に書き出す(§10)。署名前に提案の内容を標準エラーに表示し、提案と同じ場所に対象ファイルがあれば size と sha256 を照合して不一致なら署名しない。自分の DID が当事者なら直接署名、そうでなくリンク中の委任の root が当事者なら委任を添付して party=root。期限後は拒否 |

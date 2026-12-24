@@ -90,6 +90,26 @@ func TestMistlInteropSignatures(t *testing.T) {
 	}
 }
 
+// --direct-only は、委任された鍵の署名を root のものとしても leaf のものとしても認めない。
+func TestMistlInteropDirectOnly(t *testing.T) {
+	dir := copyInteropData(t)
+	target := filepath.Join(dir, "sample.txt")
+	direct, delegated := filepath.Join(dir, "mistl-root.tcsig"), filepath.Join(dir, "mistsign-delegated.tcsig")
+	commandResult(t, 0, nil, "verify", "--direct-only", "--expect", interopRoot, "--sig", direct, target)
+	for _, expect := range []string{interopRoot, interopLeaf} {
+		commandResult(t, 0, nil, "verify", "--expect", expect, "--sig", delegated, target)
+		out, _ := commandResult(t, 2, nil, "verify", "--direct-only", "--expect", expect, "--sig", delegated, target)
+		if !strings.Contains(out, "委任による署名は認めない設定です") {
+			t.Fatalf("委任の署名を認めない理由の表示がありません: %s", out)
+		}
+	}
+	// 自動判定の検証でも使え、署名では使えない。
+	commandResult(t, 1, nil, "--direct-only", target)
+	copyFile(t, delegated, target+".tcsig")
+	commandResult(t, 0, nil, target+".tcsig")
+	commandResult(t, 2, nil, "--direct-only", target+".tcsig")
+}
+
 func TestMistlInteropAgreement(t *testing.T) {
 	dir := copyInteropData(t)
 	signers := filepath.Join(dir, "signers.txt")

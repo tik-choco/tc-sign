@@ -237,6 +237,11 @@ func verify(in Input, readSignature func() ([]byte, error), initialName string) 
 		return invalid("時刻証明の時刻が失効時刻以降です")
 	}
 
+	// 委任を認めない指定。委任が無効でも leaf の直接署名には格下げしない(合意の DirectOnly と同じ)。
+	if opts.DirectOnly && result.Delegation != nil {
+		return invalid("委任による署名は認めない設定です")
+	}
+
 	// 手順 9: --expect
 	if opts.Expect != "" && opts.Expect != result.Signer.ID && opts.Expect != leaf {
 		return invalid("期待する DID と署名者が一致しません")

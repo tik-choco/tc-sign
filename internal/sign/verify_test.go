@@ -155,6 +155,9 @@ func TestVerifyMatchesVerifyFile(t *testing.T) {
 		{name: "失効前", options: VerifyOptions{Timestamp: before, TSARoots: roots, Revocations: [][]byte{revocation}}, valid: true, status: timestamp.StatusVerified},
 		{name: "失効後", options: VerifyOptions{Timestamp: after, TSARoots: roots, Revocations: [][]byte{revocation}}, status: timestamp.StatusVerified, wantFailure: "時刻証明の時刻が失効時刻以降です"},
 		{name: "署名者の一覧あり", options: VerifyOptions{Signers: []byte("組織 root " + root.DID), SignerName: "組織"}, valid: true},
+		{name: "委任を認めない", options: VerifyOptions{DirectOnly: true, Expect: root.DID}, wantFailure: "委任による署名は認めない設定です"},
+		{name: "委任を認めない・期待するDIDがleaf", options: VerifyOptions{DirectOnly: true, Expect: leaf.DID}, wantFailure: "委任による署名は認めない設定です"},
+		{name: "委任を認めない・一覧のroot", options: VerifyOptions{DirectOnly: true, Signers: []byte("組織 root " + root.DID)}, wantFailure: "委任による署名は認めない設定です"},
 		{name: "対象ファイル名の不一致", actualName: "別名.bin", valid: true},
 		{name: "一覧オプションの組み合わせエラー", options: VerifyOptions{SignerName: "組織"}, wantError: "--name は --signers と併せて指定してください"},
 	} {
@@ -202,7 +205,7 @@ func TestVerifyMatchesVerifyFile(t *testing.T) {
 			if tc.valid && memory.File.NameMatches != (tc.actualName == "") {
 				t.Fatalf("ファイル名の判定が異なります: %+v", memory.File)
 			}
-			if opts.Signers != nil && (!memory.Identity.Checked || memory.Signer.Name != "組織") {
+			if tc.valid && opts.Signers != nil && (!memory.Identity.Checked || memory.Signer.Name != "組織") {
 				t.Fatalf("署名者の一覧の照合結果が異なります: %+v", memory)
 			}
 			if len(opts.Revocations) != 0 && (memory.Revocation == nil || memory.Revocation.BeforeRevocation != tc.valid) {

@@ -31,9 +31,11 @@ type VerifyOptions struct {
 	Timestamp        []byte
 	TSARoots         *x509.CertPool
 	RequireTimestamp bool
-	Revocations      [][]byte
-	Signers          []byte // nil は一覧の指定なし。空の一覧は誰も認めない。
-	SignerName       string
+	// DirectOnly が true なら、委任を添付した署名を(委任が有効でも無効でも)認めません。
+	DirectOnly  bool
+	Revocations [][]byte
+	Signers     []byte // nil は一覧の指定なし。空の一覧は誰も認めない。
+	SignerName  string
 }
 
 // 署名文書は公開情報だけを保持する。
