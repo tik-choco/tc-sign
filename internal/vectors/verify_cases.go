@@ -82,6 +82,12 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 	a("malformed-signature", "Invalid base64url signature", withWire(base, func(w map[string]any) { w["signature"] = "bad" }, false), invalid)
 	a("padded-signature", "Signature must be unpadded base64url", withWire(base, func(w map[string]any) { w["signature"] = w["signature"].(string) + "==" }, false), invalid)
 	a("key-mismatch", "fromId was replaced with another valid DID", withWire(base, func(w map[string]any) { w["fromId"] = f.other }, false), invalid)
+	in = withWire(base, func(w map[string]any) {
+		w["fromId"] = weakDID(identityKeyHex)
+		w["signature"] = constantSignature()
+	}, false)
+	in.Expect = ""
+	a("small-order-signer", "A small-order fromId is rejected even though a lax Ed25519 verifier accepts the constant signature", in, invalid)
 	in = base
 	in.Signature = "{"
 	a("malformed-json", "Invalid signature JSON", in, invalid)
@@ -128,6 +134,11 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 		in = withDelegation(c.d, f.signedAt)
 		a(c.id, c.desc, in, invalid, leafOnly)
 	}
+	weakRoot := clone(f.delegation)
+	weakRoot["root"], weakRoot["sig"] = weakDID(identityKeyHex), constantSignature()
+	in = withDelegation(weakRoot, f.signedAt)
+	in.Expect = weakDID(identityKeyHex)
+	a("small-order-root", "A delegation from a small-order root is invalid", in, invalid, leafOnly)
 	self := clone(f.delegation)
 	self["root"], self["leaf"] = f.leaf, f.leaf
 	in = withDelegation(resignDelegation(self, f.leafKey), f.signedAt)

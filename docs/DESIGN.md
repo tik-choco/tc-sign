@@ -8,13 +8,22 @@ mistsign は Go 製のファイル電子署名 CLI です。署名鍵は mistl /
 
 | 項目 | 内容 | 出典 |
 |---|---|---|
-| DID | `did:key:z` + base58btc(`0xed 0x01` + Ed25519 公開鍵 32 byte)。常に 56 文字 | mistl `src/identity/mod.rs`、mistseed `identity/didKey` |
+| DID | `did:key:z` + base58btc(`0xed 0x01` + Ed25519 公開鍵 32 byte)。常に 56 文字。位数の小さい公開鍵と正規でない符号化は拒否(下記) | mistl `src/identity/mod.rs`、mistseed `identity/didKey` |
 | 秘密鍵 | PKCS#8 DER を標準 base64(パディングあり)。書き出しは RFC 8410 の seed のみ v1 形式(`302e020100300506032b657004220420` + seed 32 byte)。読み込みは v1 と、公開鍵付き v2(version=1、`[1]` publicKey)の両方を受け付け、v2 の公開鍵が seed から導いた鍵と一致することを確認する | mistl `identity/backup.rs` |
 | 鍵文書 (DidIdentity) | `{"did","method":"did:key","keyType":"Ed25519","publicKeyMultibase","privateKeyPkcs8","createdAt"}`。`did` と鍵が一致しない、`method`/`keyType`/`publicKeyMultibase` があって値が違う場合は拒否 | mistseed `DidIdentity`、mistl `validate_document` |
 | mistl の鍵の書き出し | `mistl key export` の出力は EncryptedPayload そのもの(IPC の `key.export` 応答 `{did, envelope}` から `envelope` だけを書き出す。mistl の import はトップレベルに `cipherText` があれば暗号化とみなす)。EncryptedPayload は `{"version":1,"algorithm":"AES-GCM","kdf":"PBKDF2-SHA256","iterations":210000,"salt","iv","cipherText"}`(base64 標準、salt 16 byte、iv 12 byte、cipherText は暗号文+GCM タグ)。平文は DidIdentity の JSON。読み込み時は iterations を 100000〜1000000 に制限 | mistl `src/storage/crypto.rs`、`src/cli.rs` `key_export`、`identity/backup.rs` `decode_import` |
 | 安定文字列化 | オブジェクトのキーを UTF-16 コード単位順ではなく **バイト順**(Rust の `String` 比較と同じ。BMP 外を含まないキーでは同じ結果)で並べ、空白なし。文字列は JS の `JSON.stringify` と同じ規則で引用(`"` `\\` `\b` `\f` `\n` `\r` `\t`、その他 U+0000〜U+001F は `\u00xx` 小文字 16 進、それ以外は生の UTF-8。`<>&` や U+2028/2029 はエスケープしない)。数値は JS の Number 表記(整数は整数、`-0` は `0`、1e-6 ≤ |x| < 1e21 は最短の小数表記、範囲外は `1e+21` / `1e-7` 形式)。`null` / `true` / `false` はそのまま | mistl `src/wiresign.rs` `stable_stringify` |
 | 署名付き wire | `signature` 以外の全フィールドを安定文字列化し、その UTF-8 を Ed25519 で署名、署名は base64url パディングなし。`fromId` は署名者の DID。フィールドの許可リストはない | mistl `wiresign.rs`、mistseed `identity/wire` |
 | 委任 DelegationV1 | `{"v":1,"root","leaf","iat","exp","sig"}`。署名対象は `sig` を除いた安定文字列化(常に `{"exp":…,"iat":…,"leaf":…,"root":…,"v":1}`)。時刻は RFC 3339 のミリ秒・`Z`(`2026-01-01T00:00:00.000Z`)。検証規則 1〜8 は下記 | mistl `identity/delegation.rs`、mistseed `identity/delegation` |
+
+### 弱い公開鍵の拒否
+
+did:key を読む段階(`didkey.ToPublicKey`)で、次の公開鍵を拒否します。署名者・委任の root と leaf・失効文書・署名者の一覧・合意の当事者のすべてに同じ検査がかかります。
+
+- 位数の小さい点(位数 1・2・4・8)。1 つの署名が別々の内容で有効になり、署名者が「別の内容に署名した」と主張できるため
+- 正規でない符号化(y が 2^255 − 19 以上、または x = 0 で符号ビットが立つもの)。実装によって受け入れるかどうかが分かれるため
+
+乱数から作った通常の鍵は該当しません。曲線上にない値はここでは調べません(どの署名の検証も通らないため)。拒否する値は共通テストベクタの `didkey.json`(`small-order-*`、`non-canonical-*`)と `verify.json`(`small-order-signer`、`small-order-root`)に収録しています。
 
 ### 委任の検証規則(mistl と同一)
 
@@ -109,7 +118,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 | `mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 期間] [--media-type 種類] [-o 出力] 入力` | 署名依頼。mistsign の `docs/AGREEMENT.md` の提案 `mistsign:agreement` v1(未署名)を `<入力>.msagreement` に書き出し、合意 ID を表示する。当事者は自分(`requester`、proposer)と `--to`(`signer`)、成立条件は `{"mode":"roles","required":{"signer":<人数>}}`、`timePolicy` は `self-declared-ok`。条件は既定で対象ファイル(`{"mode":"subject","subjectId":"document"}`)、`--terms` で inline の text/plain。用途の既定は `mistsign:contract`。nonce は 16 byte の乱数。正規化は stablejson(§1)で、mistsign の §3.1 の例の合意 ID と一致することをテストで確かめる |
 | `mistsign accept\|reject\|withdraw [--comment 文] [--no-delegation] [--password-file F] [--keystore D] [-o 出力] 提案` | 提案への意思表示に署名し `<提案から .msagreement を除いたもの>.msdecision` に書き出す(§10)。署名前に提案の内容を標準エラーに表示し、提案と同じ場所に対象ファイルがあれば size と sha256 を照合して不一致なら署名しない。自分の DID が当事者なら直接署名、そうでなくリンク中の委任の root が当事者なら委任を添付して party=root。期限後は拒否 |
 | `mistsign bundle [--revocations F ...] [-o 出力] 提案\|束 [意思表示 ...] [束 ...]` | 証拠束 `.msbundle` を作る、または束を合成する(§10) |
-| `mistsign verify [--decision F ...] [--signers F] [--revocations F ...] [--tsa-roots F] [--expect 合意ID] [--require-timestamp] [--require-content] [--json] 提案\|束` | 合意の検証(§10)。入力が合意の文書(拡張子 `.msagreement` / `.msbundle` / `.msdecision`、または JSON の `type`)なら `.tcsig` の検証の代わりにこちらを使う(自動判定でも同じ)。対象は入力と同じ場所のファイル(Subject の `name`)と照合する。終了コードは formed なら 0、検証を完了できない(error)なら 1、それ以外は 2 |
+| `mistsign verify [--decision F ...] [--signers F] [--revocations F ...] [--tsa-roots F] [--expect 合意ID] [--require-timestamp] [--require-content] [--direct-only] [--json] 提案\|束` | 合意の検証(§10)。`--direct-only` は委任による意思表示を数えない。入力が合意の文書(拡張子 `.msagreement` / `.msbundle` / `.msdecision`、または JSON の `type`)なら `.tcsig` の検証の代わりにこちらを使う(自動判定でも同じ)。対象は入力と同じ場所のファイル(Subject の `name`)と照合する。終了コードは formed なら 0、検証を完了できない(error)なら 1、それ以外は 2 |
 | `mistsign identity [--json]` | 自分の DID を表示する(`key show` と同じ内容) |
 | `mistsign timestamp [--tsa URL] [--tsa-roots F] [-o 出力] 署名ファイル` | 既存の署名ファイルに時刻証明を取得して `<署名ファイル>.tst` に保存(§7.1)。`--digest` を付けると取得せず、対象ハッシュを 16 進で表示する |
 | `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]` | 自分の鍵を root として、leaf の委任を失効させる失効文書を書き出す(§7.2)。`-o` 省略時は標準出力 |

@@ -103,6 +103,38 @@ func TestCLIAgreementFlow(t *testing.T) {
 	commandResult(t, 1, nil, "verify", decision)
 }
 
+// 委任された鍵の同意は既定では root の同意として数え、--direct-only では数えない。
+func TestCLIAgreementDirectOnly(t *testing.T) {
+	dir, password := generateTestKeys(t)
+	rootStore, leafStore := filepath.Join(dir, "root-keys"), filepath.Join(dir, "leaf-keys")
+	dids := map[string]string{}
+	for _, store := range []string{rootStore, leafStore} {
+		commandResult(t, 0, nil, "key", "generate", "--keystore", store, "--password-file", password)
+		out, _ := commandResult(t, 0, nil, "key", "did", "--keystore", store)
+		dids[store] = strings.TrimSpace(out)
+	}
+	delegation, _ := commandResult(t, 0, nil, "key", "delegate", "--keystore", rootStore, "--password-file", password, "--leaf", dids[leafStore])
+	delegationFile := filepath.Join(dir, "delegation.json")
+	putCommandFixture(t, delegationFile, delegation)
+	commandResult(t, 0, nil, "key", "link", "--keystore", leafStore, delegationFile)
+
+	document := filepath.Join(dir, "document.pdf")
+	putCommandFixture(t, document, "%PDF-sample")
+	commandResult(t, 0, nil, "request", "--to", dids[rootStore], document)
+	proposal := document + ".msagreement"
+
+	delegated, direct := filepath.Join(dir, "delegated.msdecision"), filepath.Join(dir, "direct.msdecision")
+	commandResult(t, 0, nil, "accept", "--keystore", leafStore, "--password-file", password, "-o", delegated, proposal)
+	commandResult(t, 0, nil, "accept", "--keystore", rootStore, "--password-file", password, "-o", direct, proposal)
+
+	commandResult(t, 0, nil, "verify", "--decision", delegated, proposal)
+	out, _ := commandResult(t, 2, nil, "verify", "--direct-only", "--decision", delegated, proposal)
+	if !strings.Contains(out, "回答待ち") || !strings.Contains(out, "委任による意思表示は認めない設定です") {
+		t.Fatalf("委任の同意を数えない理由の表示がありません: %s", out)
+	}
+	commandResult(t, 0, nil, "verify", "--direct-only", "--decision", direct, proposal)
+}
+
 func copyFile(t *testing.T, from, to string) {
 	t.Helper()
 	data, err := os.ReadFile(from)

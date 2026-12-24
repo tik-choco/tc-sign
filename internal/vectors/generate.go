@@ -3,12 +3,14 @@ package vectors
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/didkey"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
@@ -77,7 +79,40 @@ func didCases() []testCase[didInput, didOutput] {
 	} {
 		add(&cases, c.id, c.desc, didInput{DID: c.did}, evalDID, func(o didOutput) bool { return !o.Valid })
 	}
+	for _, c := range weakKeys {
+		add(&cases, c.id, c.desc, didInput{DID: weakDID(c.keyHex)}, evalDID, func(o didOutput) bool { return !o.Valid })
+	}
 	return cases
+}
+
+// 拒否すべき公開鍵。前半は位数の小さい点の正規の符号化すべて、後半は正規でない符号化
+// (y が p = 2^255-19 以上、または x = 0 で符号ビットが立つもの)。
+var weakKeys = []struct{ id, desc, keyHex string }{
+	{"small-order-1", "Small-order public key: identity (order 1)", identityKeyHex},
+	{"small-order-2", "Small-order public key: y = p-1 (order 2)", "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"},
+	{"small-order-4", "Small-order public key: y = 0 (order 4)", strings.Repeat("00", 32)},
+	{"small-order-4-sign", "Small-order public key: y = 0 with the sign bit (order 4)", strings.Repeat("00", 31) + "80"},
+	{"small-order-8a", "Small-order public key (order 8)", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"},
+	{"small-order-8a-sign", "Small-order public key with the sign bit (order 8)", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85"},
+	{"small-order-8b", "Small-order public key (order 8)", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"},
+	{"small-order-8b-sign", "Small-order public key with the sign bit (order 8)", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa"},
+	{"non-canonical-identity-sign", "Non-canonical encoding: identity with the sign bit", "01" + strings.Repeat("00", 30) + "80"},
+	{"non-canonical-order-2-sign", "Non-canonical encoding: y = p-1 with the sign bit", "ec" + strings.Repeat("ff", 31)},
+	{"non-canonical-p", "Non-canonical encoding: y = p", "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"},
+	{"non-canonical-p-sign", "Non-canonical encoding: y = p with the sign bit", "ed" + strings.Repeat("ff", 31)},
+	{"non-canonical-p-plus-1", "Non-canonical encoding: y = p+1", "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"},
+	{"non-canonical-p-plus-3", "Non-canonical encoding of an ordinary-order y: y = p+3", "f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"},
+	{"non-canonical-max", "Non-canonical encoding: y = 2^255-1", strings.Repeat("ff", 31) + "7f"},
+	{"non-canonical-max-sign", "Non-canonical encoding: y = 2^255-1 with the sign bit", strings.Repeat("ff", 32)},
+}
+
+var identityKeyHex = "01" + strings.Repeat("00", 31)
+
+func weakDID(keyHex string) string { return didkey.FromPublicKey(must(hex.DecodeString(keyHex))) }
+
+// 単位元の公開鍵では、緩い検証器がどの内容にも有効とみなす固定の署名(R = 単位元、S = 0)。
+func constantSignature() string {
+	return base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, ed25519.SignatureSize-1)...))
 }
 
 type fixtures struct {

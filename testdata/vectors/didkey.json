@@ -88,6 +88,166 @@
       "expected": {
         "valid": false
       }
+    },
+    {
+      "id": "small-order-1",
+      "description": "Small-order public key: identity (order 1)",
+      "input": {
+        "did": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-2",
+      "description": "Small-order public key: y = p-1 (order 2)",
+      "input": {
+        "did": "did:key:z6MkvQQfodDS9hpfvSLcFA5f2iCB9tBXk3PE5b1P8VVsjtRt"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-4",
+      "description": "Small-order public key: y = 0 (order 4)",
+      "input": {
+        "did": "did:key:z6MkeTG3bFFSLYVU7VqhgZxqr6YzpaGrQtFMh1uvqGy1vDnP"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-4-sign",
+      "description": "Small-order public key: y = 0 with the sign bit (order 4)",
+      "input": {
+        "did": "did:key:z6MkeTG3bFFSLYVU7VqhgZxqr6YzpaGrQtFMh1uvqGy1vDpb"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-8a",
+      "description": "Small-order public key (order 8)",
+      "input": {
+        "did": "did:key:z6Mkh59EgPEuBMugWwYWVMbZFQmHm8V1tcgLejJJTx6d8KB2"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-8a-sign",
+      "description": "Small-order public key with the sign bit (order 8)",
+      "input": {
+        "did": "did:key:z6Mkh59EgPEuBMugWwYWVMbZFQmHm8V1tcgLejJJTx6d8KDE"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-8b",
+      "description": "Small-order public key (order 8)",
+      "input": {
+        "did": "did:key:z6MksrRtMyx4CiuAvgkmwsiPXKj7ULY8yG49hjvu11gGFbhb"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "small-order-8b-sign",
+      "description": "Small-order public key with the sign bit (order 8)",
+      "input": {
+        "did": "did:key:z6MksrRtMyx4CiuAvgkmwsiPXKj7ULY8yG49hjvu11gGFbjo"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-identity-sign",
+      "description": "Non-canonical encoding: identity with the sign bit",
+      "input": {
+        "did": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Uw"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-order-2-sign",
+      "description": "Non-canonical encoding: y = p-1 with the sign bit",
+      "input": {
+        "did": "did:key:z6MkvQQfodDS9hpfvSLcFA5f2iCB9tBXk3PE5b1P8VVsjtU6"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-p",
+      "description": "Non-canonical encoding: y = p",
+      "input": {
+        "did": "did:key:z6MkvUK5T7wX3YKPL8TakfM6vdwQQtkJSzV8fTKGdgosTh6E"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-p-sign",
+      "description": "Non-canonical encoding: y = p with the sign bit",
+      "input": {
+        "did": "did:key:z6MkvUK5T7wX3YKPL8TakfM6vdwQQtkJSzV8fTKGdgosTh8S"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-p-plus-1",
+      "description": "Non-canonical encoding: y = p+1",
+      "input": {
+        "did": "did:key:z6MkvYDV6cfbwNp6jpaZGAcYpZgdfuK59wb3FKdA8t7sBVka"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-p-plus-3",
+      "description": "Non-canonical encoding of an ordinary-order y: y = p+3",
+      "input": {
+        "did": "did:key:z6Mkvg2JPc7mj3oXZCpWHB9ScRB6BvScZqnrR4Ew9Gjrd75G"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-max",
+      "description": "Non-canonical encoding: y = 2^255-1",
+      "input": {
+        "did": "did:key:z6MkwgaR63138bEEgad7uk993KMX54vBA6KTB4sFhCPnSAzS"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "non-canonical-max-sign",
+      "description": "Non-canonical encoding: y = 2^255-1 with the sign bit",
+      "input": {
+        "did": "did:key:z6MkwgaR63138bEEgad7uk993KMX54vBA6KTB4sFhCPnSB2e"
+      },
+      "expected": {
+        "valid": false
+      }
     }
   ]
 }

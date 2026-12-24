@@ -180,6 +180,7 @@ mistsign verify --json .\report.pdf.msbundle
 - 結果は「成立」「回答待ち」「拒否・取り下げにより不成立」「期限切れ」「無効」のいずれかです。成立なら終了コード0、それ以外は2(検証を完了できなかった場合は1)です。
 - 束や提案ファイルと同じ場所にある対象ファイルを照合します。`--require-content` で、全対象の照合を必須にできます。
 - `--signers` で署名者の一覧と照合します。合意の意思表示に使うには、行に `types="mistsign:agreement-decision"` が必要です(`types` を省略した行は従来の署名ファイルだけに使います)。
+- `--direct-only` で、委任された鍵による意思表示を数えず、当事者本人の鍵の署名だけを認めます。本人の鍵による署名を必須にしたい合意で指定してください。
 - `--revocations`、`--tsa-roots`、`--require-timestamp`、`--expect 合意ID` も使えます。ネットワークには接続しません。
 - `bundle` に束を複数指定すると、和集合にまとめます(`-o` が必要)。`--revocations` で失効文書を添付できます。
 - 判定は TypeScript 版 `@tik-choco/mistsign/agreement` と同じです(共通テストベクタ156件で確かめています)。

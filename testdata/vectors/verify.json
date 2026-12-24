@@ -563,6 +563,55 @@
       }
     },
     {
+      "id": "small-order-signer",
+      "description": "A small-order fromId is rejected even though a lax Ed25519 verifier accepts the constant signature",
+      "input": {
+        "signature": "{\n  \"comment\": \"Mistsign <>& 日本語\\n\u2028\u2029\",\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj\",\n  \"signature\": \"AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "nowMs": 1796047200123,
+        "requireTimestamp": false
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "result": {
+          "valid": false,
+          "signer": {
+            "id": "",
+            "leaf": "",
+            "delegated": false
+          },
+          "identity": {
+            "checked": false,
+            "by": []
+          },
+          "signedAt": "",
+          "time": {
+            "source": "self-declared",
+            "at": "",
+            "timestamp": {
+              "status": "none",
+              "digest": ""
+            }
+          },
+          "file": {
+            "name": "",
+            "size": 0,
+            "sha256": "",
+            "nameMatches": false
+          },
+          "notices": [],
+          "errors": [
+            "署名者の DID が不正です"
+          ],
+          "revocationNotices": []
+        }
+      }
+    },
+    {
       "id": "malformed-json",
       "description": "Invalid signature JSON",
       "input": {
@@ -1482,6 +1531,61 @@
             "timestamp": {
               "status": "none",
               "digest": "d111b021d7ef5f5a69c9ed6e62d473880b5a5c14776f40f82f9853b420ff09a2"
+            }
+          },
+          "file": {
+            "name": "report.bin",
+            "size": 8,
+            "sha256": "2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a",
+            "nameMatches": true
+          },
+          "delegation": {
+            "valid": false,
+            "iat": "2026-11-29T12:00:00.123Z",
+            "exp": "2026-12-01T12:00:00.123Z"
+          },
+          "notices": [],
+          "errors": [
+            "期待する DID と署名者が一致しません"
+          ],
+          "revocationNotices": []
+        }
+      }
+    },
+    {
+      "id": "small-order-root",
+      "description": "A delegation from a small-order root is invalid",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-01T12:00:00.123Z\",\n    \"iat\": \"2026-11-29T12:00:00.123Z\",\n    \"leaf\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n    \"root\": \"did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj\",\n    \"sig\": \"AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"report.bin\",\n    \"sha256\": \"2e830d49a9597ea2ec4f55cbc15db0a928b7b043ad494601c72101188837c33a\",\n    \"size\": 8\n  },\n  \"fromId\": \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\",\n  \"signature\": \"Jm3J2H5dM8UPhxQ9cnjm2U2WqNtdLZ64XrGhvWUn9wuYCbXgA_XYD8KBdZV7gzOEHQ1doK7qakOAH80Lk61qCQ\",\n  \"signedAt\": \"2026-11-30T12:00:00.123Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "report.bin",
+          "dataBase64": "AAEC/woNgEI="
+        },
+        "nowMs": 1796047200123,
+        "expect": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj",
+        "requireTimestamp": false
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "result": {
+          "valid": false,
+          "signer": {
+            "id": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+            "leaf": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT",
+            "delegated": false
+          },
+          "identity": {
+            "checked": false,
+            "by": []
+          },
+          "signedAt": "2026-11-30T12:00:00.123Z",
+          "time": {
+            "source": "self-declared",
+            "at": "2026-11-30T12:00:00.123Z",
+            "timestamp": {
+              "status": "none",
+              "digest": "57174264158da4867508bc46950309cfa4ece4cb8711991942809c784151e3a0"
             }
           },
           "file": {

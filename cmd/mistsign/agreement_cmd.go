@@ -364,7 +364,7 @@ func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var decisionPaths, revocationFiles revocationPaths
 	var signersFile, tsaRoots, expect string
-	var asJSON, requireTimestamp, requireContent bool
+	var asJSON, requireTimestamp, requireContent, directOnly bool
 	fs.Var(&decisionPaths, "decision", "意思表示のファイル(複数回指定可)")
 	fs.Var(&revocationFiles, "revocations", "失効文書(複数回指定可)")
 	fs.StringVar(&signersFile, "signers", "", "署名者の一覧のファイル")
@@ -373,6 +373,7 @@ func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 	fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 	fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
 	fs.BoolVar(&requireContent, "require-content", false, "全対象の実データの確認を必須にする")
+	fs.BoolVar(&directOnly, "direct-only", false, "委任された鍵による意思表示を数えない(当事者本人の鍵の署名だけを認める)")
 	if err := parseFlags(fs, args, 1); err != nil {
 		return err
 	}
@@ -424,7 +425,7 @@ func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 	}
 
 	fmt.Fprintln(stderr, "検証:", input)
-	opts := agreement.Options{ExpectedAgreementID: expect, RequireTimestamp: requireTimestamp, RequireContent: requireContent}
+	opts := agreement.Options{ExpectedAgreementID: expect, RequireTimestamp: requireTimestamp, RequireContent: requireContent, DirectOnly: directOnly}
 	for _, path := range revocationFiles {
 		data, err := sign.ReadRevocation(path)
 		if err != nil {

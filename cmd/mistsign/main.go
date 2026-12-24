@@ -37,7 +37,7 @@ const usage = `mistsign - ファイル電子署名 CLI
   mistsign identity [--json]
   mistsign accept|reject|withdraw [--comment 文] [--no-delegation] [--password-file ファイル] [-o 出力] 提案ファイル
   mistsign bundle [--revocations ファイル ...] [-o 出力] 提案ファイル|束 [意思表示 ...] [束 ...]
-  mistsign verify [--decision 意思表示 ...] [--signers ファイル] [--revocations ファイル ...] [--tsa-roots ファイル] [--expect 合意ID] [--require-timestamp] [--require-content] [--json] 提案ファイル|束
+  mistsign verify [--decision 意思表示 ...] [--signers ファイル] [--revocations ファイル ...] [--tsa-roots ファイル] [--expect 合意ID] [--require-timestamp] [--require-content] [--direct-only] [--json] 提案ファイル|束
   mistsign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   mistsign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   mistsign key show [--json]
