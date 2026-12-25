@@ -32,7 +32,7 @@ func (list *stringList) Set(value string) error {
 	return nil
 }
 
-// runIdentity は自分の DID(と、リンク中の委任)を表示します。
+// runIdentity は自分の DID(と、リンク中の Grant)を表示します。
 func runIdentity(args []string, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	store := fs.String("keystore", "", "鍵ストア")
@@ -99,12 +99,19 @@ func printInspection(w io.Writer, in sign.Inspection, timestampPath string) erro
 	if in.Signer != "" {
 		fmt.Fprintln(&b, "署名者:", in.Signer)
 	}
+	if g := in.Grant; g != nil {
+		if g.ValidAtSignedAt {
+			fmt.Fprintf(&b, "Grant: 署名日時の時点で有効 (発行者: %s、用途: %s、期間: %s 〜 %s)\n", g.Issuer, g.Use, g.NotBefore, g.Expires)
+		} else {
+			fmt.Fprintf(&b, "Grant: ファイル署名に使えません: %s (発行者: %s、用途: %s)\n", sign.GrantReason(g.Reason), g.Issuer, g.Use)
+		}
+	}
 	if d := in.Delegation; d != nil {
 		state := "署名日時の時点で有効"
 		if !d.ValidAtSignedAt {
 			state = "無効"
 		}
-		fmt.Fprintf(&b, "委任: %s (root: %s、期間: %s 〜 %s)\n", state, d.Root, d.Iat, d.Exp)
+		fmt.Fprintf(&b, "旧形式の委任(用途の指定なし、既定では認めない): %s (root: %s、期間: %s 〜 %s)\n", state, d.Root, d.Iat, d.Exp)
 	}
 	if in.SignedAt != "" {
 		fmt.Fprintln(&b, "署名日時(署名者の申告):", in.SignedAt)

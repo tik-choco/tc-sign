@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
@@ -34,6 +35,7 @@ func Generate(root string) (files map[string][]byte, err error) {
 	files["delegation.json"] = encode("delegation", f.delegationCases())
 	files["revocation.json"] = encode("revocation", f.revocationCases())
 	files["verify.json"] = encode("verify", f.verifyCases())
+	files["agreement-grant.json"] = encode("agreement-grant", f.agreementGrantCases())
 	files["timestamp.json"] = encode("timestamp", f.timestampCases())
 	return files, nil
 }
@@ -121,8 +123,8 @@ type fixtures struct {
 	file                       fileInput
 	root, leaf, other          string
 	rootKey, leafKey, otherKey ed25519.PrivateKey
-	delegation                 map[string]any
-	direct, delegated          string
+	grant, delegation          map[string]any // delegation は旧形式(DelegationV1)
+	direct, delegated, legacy  string
 	tsa                        *timestamptest.TSA
 }
 
@@ -134,9 +136,15 @@ func newFixtures(rootDir string) *fixtures {
 		root: a.DID, leaf: b.DID, other: c.DID, rootKey: a.PrivateKey, leafKey: b.PrivateKey, otherKey: c.PrivateKey,
 		tsa: must(timestamptest.NewVectorTSA(tsaLabel)),
 	}
+	f.grant = granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.exp)
 	f.delegation = must(sign.IssueDelegation(f.rootKey, f.leaf, f.iat, f.exp.Sub(f.iat)))
 	f.direct = *evalSignature(signatureInput{SeedLabel: bobLabel, File: f.file, SignedAtMs: t.UnixMilli(), Comment: str("Mistsign <>& 日本語\n\u2028\u2029")}).Signature
-	f.delegated = *evalSignature(signatureInput{SeedLabel: bobLabel, File: f.file, SignedAtMs: t.UnixMilli(), Delegation: f.delegation}).Signature
+	f.delegated = *evalSignature(signatureInput{SeedLabel: bobLabel, File: f.file, SignedAtMs: t.UnixMilli(), Grant: f.grant}).Signature
+	// 旧形式の署名は新しく作れないので、公開済みの署名と同じ形を組み立てて署名する。
+	wire := object(f.delegated)
+	delete(wire, "grant")
+	wire["delegation"] = f.delegation
+	f.legacy = signed(wire, f.leafKey)
 	return f
 }
 
@@ -155,18 +163,21 @@ func (f *fixtures) signatureCases() []testCase[signatureInput, signatureOutput] 
 	in.File = fileInput{"empty.txt", []byte{}}
 	a("empty", "Empty file and explicitly empty comment", in, true)
 	in = base
-	in.Delegation = f.delegation
-	a("delegated", "Valid delegation attached", in, true)
-	in.Delegation = clone(f.delegation)
-	in.Delegation["extra"] = true
-	a("delegation-extra", "Issuance omits unknown delegation fields", in, true)
+	in.Grant = f.grant
+	a("grant", "Valid file-sign Grant attached", in, true)
+	in.Grant = granttest.Grant(f.rootKey, f.leaf, "chat", f.iat, f.exp)
+	a("grant-chat", "Cannot sign a file with a Grant for another purpose", in, false)
+	in.Grant = granttest.Grant(f.rootKey, f.other, "file-sign", f.iat, f.exp)
+	a("grant-other-audience", "Cannot sign a file with a Grant issued to another key", in, false)
+	in.Grant = f.delegation
+	a("grant-is-delegation-v1", "A DelegationV1 is not a Grant", in, false)
 	in = base
 	in.FromID = f.other
 	a("wrong-from-id", "Cannot sign using a key that does not match fromId", in, false)
 	in = base
-	in.Delegation = f.delegation
-	in.SignedAtMs = f.exp.Add(5*time.Minute + time.Millisecond).UnixMilli()
-	a("expired-delegation", "Cannot issue a file signature with an expired delegation", in, false)
+	in.Grant = f.grant
+	in.SignedAtMs = f.exp.UnixMilli()
+	a("expired-grant", "Cannot issue a file signature at the expiry of the Grant", in, false)
 	return cases
 }
 

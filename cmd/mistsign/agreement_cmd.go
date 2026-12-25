@@ -15,6 +15,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/agreement"
 	"github.com/tik-choco/tc-sign/internal/envvar"
 	"github.com/tik-choco/tc-sign/internal/fileio"
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
@@ -158,13 +159,14 @@ func printProposal(w io.Writer, p *agreement.Proposal) {
 // runDecide は提案への意思表示(accept / reject / withdraw)を自分の鍵で署名します。
 func runDecide(decision string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
-	var output, comment, passwordFile, store string
+	var output, comment, passwordFile, store, statePath string
 	var noDelegation bool
 	fs.StringVar(&output, "o", "", "出力先")
 	fs.StringVar(&comment, "comment", "", "コメント")
 	fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 	fs.StringVar(&store, "keystore", "", "鍵ストア")
-	fs.BoolVar(&noDelegation, "no-delegation", false, "委任を使わない")
+	fs.BoolVar(&noDelegation, "no-delegation", false, "Grant を使わない")
+	fs.StringVar(&statePath, "state", "", "Grant の発行者の状態記録")
 	if err := parseFlags(fs, args, 1); err != nil {
 		return err
 	}
@@ -223,22 +225,28 @@ func runDecide(decision string, args []string, stdin io.Reader, stdout, stderr i
 	if err != nil {
 		return err
 	}
-	// 自分の DID が当事者なら直接署名します。そうでなく、委任の root が当事者なら委任を添付します。
-	var delegation map[string]any
+	// 自分の DID が当事者なら直接署名します。そうでなく、agreement の Grant の発行者が当事者なら Grant を添付します。
+	var signingGrant map[string]any
+	var state []byte
 	party := did
 	if _, ok := p.Party(did); !ok {
 		if !noDelegation {
-			delegation, err = activeDelegation(dir, did, now, stderr)
+			signingGrant, err = activeGrant(dir, did, grant.Agreement, now, stderr)
 			if err != nil {
 				return err
 			}
 		}
-		root, _ := delegation["root"].(string)
-		if _, ok := p.Party(root); !ok || root == "" {
-			return fmt.Errorf("あなたの DID(%s)は、この依頼の当事者ではありません", did)
+		issuer, _ := signingGrant["iss"].(string)
+		if _, ok := p.Party(issuer); !ok || issuer == "" {
+			return fmt.Errorf("あなたの DID(%s)は、この依頼の当事者ではありません。当事者の代わりに回答するには、用途が agreement の Grant が必要です(mistl key link-mistsign --agreement)", did)
 		}
-		party = root
-		delegation = sign.DelegationFields(delegation)
+		if statePath == "" {
+			return errors.New("Grant で回答するには、発行者の状態記録を --state で指定してください")
+		}
+		if state, err = sign.ReadState(statePath); err != nil {
+			return err
+		}
+		party = issuer
 	}
 
 	id, err := unlockKey(dir, passwordFile, stdin, stderr)
@@ -250,12 +258,15 @@ func runDecide(decision string, args []string, stdin io.Reader, stdout, stderr i
 	if commentSet {
 		includedComment = &comment
 	}
-	document, decisionID, err := agreement.SignDecision(raw, id.PrivateKey, party, decision, now, includedComment, delegation)
+	document, decisionID, err := agreement.SignDecision(raw, id.PrivateKey, party, decision, now, includedComment, signingGrant, state)
 	if err != nil {
 		return agreementError(err)
 	}
 	if err := fileio.WriteExclusive(output, document, 0644); err != nil {
 		return err
+	}
+	if signingGrant != nil {
+		fmt.Fprintln(stderr, "注意: 検証には状態記録も必要です。意思表示と一緒に渡し、mistsign bundle --state で束に入れてください")
 	}
 	_, err = fmt.Fprintf(stdout, "完了: %s\n意思表示: %s\n意思表示 ID: %s\n", output, decisionLabel(decision), decisionID)
 	return err
@@ -277,9 +288,10 @@ func decisionLabel(decision string) string {
 func runBundle(args []string, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var output string
-	var revocations revocationPaths
+	var revocations, states revocationPaths
 	fs.StringVar(&output, "o", "", "出力先")
 	fs.Var(&revocations, "revocations", "添付する失効文書(複数回指定可)")
+	fs.Var(&states, "state", "添付する状態記録(複数回指定可)")
 	if err := parseOptions(fs, args); err != nil {
 		return err
 	}
@@ -325,12 +337,16 @@ func runBundle(args []string, stdout, stderr io.Writer) error {
 		}
 		attachments.Revocations = append(attachments.Revocations, data)
 	}
+	var err error
+	if attachments.States, err = readStates(states); err != nil {
+		return err
+	}
 	if proposal == nil {
 		if len(bundles) == 0 {
 			return errors.New("提案ファイルか束を指定してください")
 		}
-		if len(decisions) > 0 || len(attachments.Revocations) > 0 {
-			return errors.New("意思表示や失効文書を加えるときは、提案ファイルも指定してください")
+		if len(decisions) > 0 || len(attachments.Revocations) > 0 || len(attachments.States) > 0 {
+			return errors.New("意思表示・失効文書・状態記録を加えるときは、提案ファイルも指定してください")
 		}
 	}
 	var parts [][]byte
@@ -362,27 +378,36 @@ func runBundle(args []string, stdout, stderr io.Writer) error {
 // runAgreementVerify は合意(束、または提案と意思表示)を検証します。ネットワークには接続しません。
 func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
-	var decisionPaths, revocationFiles revocationPaths
+	var decisionPaths, revocationFiles, states revocationPaths
 	var signersFile, tsaRoots, expect string
 	var asJSON, requireTimestamp, requireContent, directOnly bool
+	var verifier string
 	fs.Var(&decisionPaths, "decision", "意思表示のファイル(複数回指定可)")
 	fs.Var(&revocationFiles, "revocations", "失効文書(複数回指定可)")
+	fs.Var(&states, "state", "状態記録(複数回指定可)")
 	fs.StringVar(&signersFile, "signers", "", "署名者の一覧のファイル")
 	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
 	fs.StringVar(&expect, "expect", "", "期待する合意 ID")
 	fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 	fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
 	fs.BoolVar(&requireContent, "require-content", false, "全対象の実データの確認を必須にする")
-	fs.BoolVar(&directOnly, "direct-only", false, "委任された鍵による意思表示を数えない(当事者本人の鍵の署名だけを認める)")
+	fs.StringVar(&verifier, "verifier", "", "検証者自身の DID(使える相手を限った Grant の確認用)")
+	fs.BoolVar(&directOnly, "direct-only", false, "Grant を使った意思表示を数えない(当事者本人の鍵の署名だけを認める)")
 	if err := parseFlags(fs, args, 1); err != nil {
 		return err
 	}
-	tsaRootsSet := false
+	tsaRootsSet, verifierSet := false, false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "tsa-roots" {
+		switch f.Name {
+		case "tsa-roots":
 			tsaRootsSet = true
+		case "verifier":
+			verifierSet = true
 		}
 	})
+	if err := checkVerifier(verifier, verifierSet); err != nil {
+		return err
+	}
 	input := fs.Arg(0)
 	kind := agreementKind(input)
 	var bundle []byte
@@ -425,7 +450,12 @@ func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 	}
 
 	fmt.Fprintln(stderr, "検証:", input)
-	opts := agreement.Options{ExpectedAgreementID: expect, RequireTimestamp: requireTimestamp, RequireContent: requireContent, DirectOnly: directOnly}
+	opts := agreement.Options{ExpectedAgreementID: expect, RequireTimestamp: requireTimestamp, RequireContent: requireContent, DirectOnly: directOnly, Verifier: verifier}
+	stateData, err := readStates(states)
+	if err != nil {
+		return err
+	}
+	opts.States = stateData
 	for _, path := range revocationFiles {
 		data, err := sign.ReadRevocation(path)
 		if err != nil {
@@ -585,6 +615,9 @@ func printAgreementResult(w io.Writer, r *agreement.Result) error {
 		for _, d := range e.Decisions {
 			for _, code := range d.Exclusions {
 				fmt.Fprintf(&b, "算入しなかった意思表示 %s: %s (%s)\n", d.DecisionID, agreement.Message(code), code)
+				if code == "invalid-grant" {
+					fmt.Fprintln(&b, "  Grant の判定:", sign.GrantReason(d.Grant.Reason))
+				}
 			}
 		}
 		fmt.Fprintln(&b, "時刻の根拠:", timeAssuranceLabel(e.TimeAssurance))

@@ -12,6 +12,7 @@ import (
 )
 
 // testdata/mistl-interop は実際の mistl (mistl sign / mistl key delegate) と mistsign で作った公開データです。
+// 委任は用途の指定がない旧形式なので、--allow-legacy-delegation を付けたときだけ以前と同じ結果になります。
 // 作り方は testdata/mistl-interop/README.md にあります。
 const (
 	interopRoot = "did:key:z6MkmRskKSGyh2WRP311b39PDKuSKWVm8MRxq2hn96qobHxv" // mistl の root
@@ -67,8 +68,8 @@ func TestMistlInteropSignatures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sig := filepath.Join(dir, tc.sig)
 			for _, args := range [][]string{
-				{"verify", "--json", "--expect", interopRoot, "--sig", sig, target},
-				{"verify", "--json", "--signers", signers, "--sig", sig, target},
+				{"verify", "--json", "--allow-legacy-delegation", "--expect", interopRoot, "--sig", sig, target},
+				{"verify", "--json", "--allow-legacy-delegation", "--signers", signers, "--sig", sig, target},
 			} {
 				out, _ := commandResult(t, 0, nil, args...)
 				var got interopVerification
@@ -79,6 +80,14 @@ func TestMistlInteropSignatures(t *testing.T) {
 					t.Fatalf("%v: 想定外の結果: %s", args, out)
 				}
 			}
+			// 既定では、旧形式の委任が付いた署名は本人の署名としても、署名した鍵の署名としても認めない。
+			want := 0
+			if tc.delegated {
+				want = 2
+			}
+			for _, expect := range []string{interopRoot, tc.leaf} {
+				commandResult(t, want, nil, "verify", "--expect", expect, "--sig", sig, target)
+			}
 			commandResult(t, 0, nil, "inspect", sig)
 		})
 	}
@@ -86,7 +95,7 @@ func TestMistlInteropSignatures(t *testing.T) {
 	// 対象を書き換えると、どちらの署名も無効になる。
 	putCommandFixture(t, target, "tampered\n")
 	for _, tc := range cases {
-		commandResult(t, 2, nil, "verify", "--sig", filepath.Join(dir, tc.sig), target)
+		commandResult(t, 2, nil, "verify", "--allow-legacy-delegation", "--sig", filepath.Join(dir, tc.sig), target)
 	}
 }
 
@@ -97,8 +106,7 @@ func TestMistlInteropDirectOnly(t *testing.T) {
 	direct, delegated := filepath.Join(dir, "mistl-root.tcsig"), filepath.Join(dir, "mistsign-delegated.tcsig")
 	commandResult(t, 0, nil, "verify", "--direct-only", "--expect", interopRoot, "--sig", direct, target)
 	for _, expect := range []string{interopRoot, interopLeaf} {
-		commandResult(t, 0, nil, "verify", "--expect", expect, "--sig", delegated, target)
-		out, _ := commandResult(t, 2, nil, "verify", "--direct-only", "--expect", expect, "--sig", delegated, target)
+		out, _ := commandResult(t, 2, nil, "verify", "--allow-legacy-delegation", "--direct-only", "--expect", expect, "--sig", delegated, target)
 		if !strings.Contains(out, "委任による署名は認めない設定です") {
 			t.Fatalf("委任の署名を認めない理由の表示がありません: %s", out)
 		}
@@ -106,10 +114,12 @@ func TestMistlInteropDirectOnly(t *testing.T) {
 	// 自動判定の検証でも使え、署名では使えない。
 	commandResult(t, 1, nil, "--direct-only", target)
 	copyFile(t, delegated, target+".tcsig")
-	commandResult(t, 0, nil, target+".tcsig")
-	commandResult(t, 2, nil, "--direct-only", target+".tcsig")
+	commandResult(t, 0, nil, "--allow-legacy-delegation", target+".tcsig")
+	commandResult(t, 1, nil, "--allow-legacy-delegation", target)
+	commandResult(t, 2, nil, "--allow-legacy-delegation", "--direct-only", target+".tcsig")
 }
 
+// 旧形式の委任による同意は、以前は成立していた合意でも数えない。
 func TestMistlInteropAgreement(t *testing.T) {
 	dir := copyInteropData(t)
 	signers := filepath.Join(dir, "signers.txt")
@@ -119,15 +129,15 @@ func TestMistlInteropAgreement(t *testing.T) {
 		{"verify", "--json", "--require-content", filepath.Join(dir, "sample.txt.msbundle")},
 		{"verify", "--json", "--require-content", "--signers", signers, "--decision", filepath.Join(dir, "sample.txt.msdecision"), filepath.Join(dir, "sample.txt.msagreement")},
 	} {
-		out, _ := commandResult(t, 0, nil, args...)
+		out, _ := commandResult(t, 2, nil, args...)
 		var got struct {
 			Status string `json:"status"`
 		}
 		if err := json.Unmarshal([]byte(out), &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Status != "formed" {
-			t.Fatalf("%v: 合意が成立していません: %s", args, out)
+		if got.Status != "pending" || !strings.Contains(out, `"legacy-delegation"`) {
+			t.Fatalf("%v: 旧形式の委任による同意を数えています: %s", args, out)
 		}
 	}
 }
@@ -145,7 +155,7 @@ func TestMistlInteropRevocationIssuer(t *testing.T) {
 	}
 	revocations := filepath.Join(dir, "foreign-revocations.json")
 	documentWrite(t, revocations, data)
-	out, _ := commandResult(t, 0, nil, "verify", "--json", "--expect", interopRoot, "--revocations", revocations,
+	out, _ := commandResult(t, 0, nil, "verify", "--json", "--allow-legacy-delegation", "--expect", interopRoot, "--revocations", revocations,
 		"--sig", filepath.Join(dir, "mistsign-delegated.tcsig"), filepath.Join(dir, "sample.txt"))
 	var got sign.Result
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
@@ -203,7 +213,7 @@ func TestMistlInteropRevocation(t *testing.T) {
 	// 別の root (interopRoot) の委任を持つ署名には適用しない。
 	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	got, err := sign.VerifyFile(filepath.Join(dir, "sample.txt"), filepath.Join(dir, "mistsign-delegated.tcsig"),
-		sign.VerifyOptions{Expect: interopRoot, Now: now, Revocations: [][]byte{first, second}})
+		sign.VerifyOptions{Expect: interopRoot, Now: now, AllowLegacyDelegation: true, Revocations: [][]byte{first, second}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,18 +248,18 @@ func TestMistlInteropRevokedSignature(t *testing.T) {
 		return got
 	}
 
-	out, _ := commandResult(t, 0, nil, "verify", "--json", "--expect", revokedRoot, "--sig", sig, target)
+	out, _ := commandResult(t, 0, nil, "verify", "--json", "--allow-legacy-delegation", "--expect", revokedRoot, "--sig", sig, target)
 	if got := decode(out); !got.Valid || got.Signer.ID != revokedRoot || got.Signer.Leaf != revokedLeaf || !got.Signer.Delegated || got.Revocation != nil {
 		t.Fatalf("失効文書なしで想定外の結果: %s", out)
 	}
 
-	out, _ = commandResult(t, 2, nil, "verify", "--json", "--expect", revokedRoot, "--revocations", revocations, "--sig", sig, target)
+	out, _ = commandResult(t, 2, nil, "verify", "--json", "--allow-legacy-delegation", "--expect", revokedRoot, "--revocations", revocations, "--sig", sig, target)
 	got := decode(out)
 	if got.Valid || got.Revocation == nil || got.Revocation.Issuer != revokedRoot {
 		t.Fatalf("mistl の失効文書が適用されていません: %s", out)
 	}
 
 	// 別の root の失効文書 (mistl-revocation*.json) は、この署名の判定を変えない。
-	commandResult(t, 0, nil, "verify", "--expect", revokedRoot,
+	commandResult(t, 0, nil, "verify", "--allow-legacy-delegation", "--expect", revokedRoot,
 		"--revocations", filepath.Join(dir, "mistl-revocation-2.json"), "--sig", sig, target)
 }

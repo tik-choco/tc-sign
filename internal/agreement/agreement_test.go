@@ -99,7 +99,7 @@ func (r roundTrip) verify(t *testing.T, choices ...string) *Result {
 	t.Helper()
 	var documents [][]byte
 	for _, choice := range choices {
-		document, _, err := SignDecision(r.proposal, r.keyB, "", choice, r.at, nil, nil)
+		document, _, err := SignDecision(r.proposal, r.keyB, "", choice, r.at, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +143,7 @@ func TestSignAndVerify(t *testing.T) {
 
 func TestMergeIsOrderIndependent(t *testing.T) {
 	r := newRoundTrip(t)
-	accept, _, err := SignDecision(r.proposal, r.keyB, "", Accept, r.at, nil, nil)
+	accept, _, err := SignDecision(r.proposal, r.keyB, "", Accept, r.at, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestSignDecisionRejectsAfterDeadline(t *testing.T) {
 	doc := proposal.Doc
 	doc["expiresAt"] = formatInstant(r.at.Add(-time.Minute))
 	data := canonical(doc)
-	_, _, err = SignDecision(data, r.keyB, "", Accept, r.at, nil, nil)
+	_, _, err = SignDecision(data, r.keyB, "", Accept, r.at, nil, nil, nil)
 	e, ok := AsError(err)
 	if !ok || e.Code != "decision-after-deadline" {
 		t.Fatalf("期限後の署名を拒否しません: %v", err)

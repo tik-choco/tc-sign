@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -119,13 +120,10 @@ func TestCLIVerifyRevocations(t *testing.T) {
 	root, leaf, other := documentIdentity(t, 21), documentIdentity(t, 22), documentIdentity(t, 23)
 	at := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	signedAt := at.Add(-time.Hour)
-	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, signedAt, 48*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", signedAt, signedAt.Add(48*time.Hour))
 	target := filepath.Join(dir, "report.txt")
 	documentWrite(t, target, []byte("report"))
-	sig, err := sign.File(target, leaf, nil, delegation, signedAt)
+	sig, err := sign.File(target, leaf, nil, signingGrant, signedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +181,7 @@ func TestCLIVerifyRevocations(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !result.Valid || result.Revocation != nil || len(result.RevocationNotices) != 1 {
-			t.Fatalf("委任なしの失効の結果が不正です: %s", out)
+			t.Fatalf("Grant なしの失効の結果が不正です: %s", out)
 		}
 		notice := result.RevocationNotices[0]
 		if notice.Issuer != other.DID || notice.RevokedAt != sign.FormatTime(at) || notice.Reason == nil || *notice.Reason != reason {

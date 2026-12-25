@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
 
@@ -99,17 +100,14 @@ func TestParseSignersLimits(t *testing.T) {
 	}
 }
 
-func TestVerifySignersDelegationAndTypes(t *testing.T) {
+func TestVerifySignersGrantAndTypes(t *testing.T) {
 	root, leaf := documentIdentity(t, 41), documentIdentity(t, 42)
 	at := time.Date(2026, 6, 5, 12, 0, 0, 0, time.UTC)
-	delegation, err := IssueDelegation(root.PrivateKey, leaf.DID, at.Add(-time.Hour), 2*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", at.Add(-time.Hour), at.Add(-time.Hour).Add(2*time.Hour))
 	target := filepath.Join(t.TempDir(), "doc.txt")
 	documentWrite(t, target, []byte("report"))
 	sigPath := target + ".tcsig"
-	data, err := File(target, leaf, nil, delegation, at)
+	data, err := File(target, leaf, nil, signingGrant, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,10 +152,7 @@ func TestVerifySignersJudgmentTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	delegation, err := IssueDelegation(root.PrivateKey, leaf.DID, start.Add(-3*time.Hour), 6*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", start.Add(-3*time.Hour), start.Add(-3*time.Hour).Add(6*time.Hour))
 	target := filepath.Join(t.TempDir(), "doc.txt")
 	documentWrite(t, target, []byte("report"))
 	sigPath := target + ".tcsig"
@@ -178,15 +173,15 @@ func TestVerifySignersJudgmentTime(t *testing.T) {
 		{"verified_exact_start", start, "verified", true, true},
 		{"verified_exact_end", end, "verified", true, true},
 		{"verified_after_end", end.Add(time.Millisecond), "verified", false, true},
-		{"verified_expired_delegation", end.Add(2 * time.Hour), "verified", false, false},
+		{"verified_expired_grant", end.Add(2 * time.Hour), "verified", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			signed := tc.at
 			if tc.mode == "verified" {
-				// signedAt と genTime が違っても、一覧と委任は後者で判定する。
+				// signedAt と genTime が違っても、一覧と Grant は後者で判定する。
 				signed = start.Add(-2 * time.Hour)
 			}
-			data, err := File(target, leaf, nil, delegation, signed)
+			data, err := File(target, leaf, nil, signingGrant, signed)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -231,7 +226,7 @@ func TestVerifySignersJudgmentTime(t *testing.T) {
 
 	for _, delay := range []time.Duration{5 * time.Minute, 5*time.Minute + time.Millisecond} {
 		t.Run("signed_after_timestamp_"+delay.String(), func(t *testing.T) {
-			data, err := File(target, leaf, nil, delegation, start.Add(delay))
+			data, err := File(target, leaf, nil, signingGrant, start.Add(delay))
 			if err != nil {
 				t.Fatal(err)
 			}

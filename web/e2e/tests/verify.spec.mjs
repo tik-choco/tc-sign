@@ -84,7 +84,7 @@ test.describe('検証フローとオフライン動作', () => {
     expect(externalRequests).toEqual([]);
   });
 
-  test('詳しい設定(委任・時刻証明・ルート証明書・失効前・署名者の一覧)', async ({
+  test('詳しい設定(Grant・時刻証明・ルート証明書・失効前・署名者の一覧)', async ({
     page,
     context,
     baseURL,
@@ -115,7 +115,7 @@ test.describe('検証フローとオフライン動作', () => {
     await expect(page.locator('#result-headline')).toContainText(
       `✔ 確認済み: 署名は正しく、署名者は${meta.signerName}です`
     );
-    await expect(page.locator('#detail-signer')).toContainText('自分の代わりに署名することを認めた別の鍵');
+    await expect(page.locator('#detail-signer')).toContainText('自分の代わりにファイルへ署名することを認めた別の鍵');
     await expect(page.locator('#detail-time')).toContainText('時刻証明: 確認済み');
     await expect(page.locator('#detail-revocation-list')).toContainText('失効より前に作られたと確認できたため有効');
 
@@ -155,7 +155,7 @@ test.describe('検証フローとオフライン動作', () => {
 test.describe('日時ごとの夏時間表示', () => {
   test.use({ timezoneId: 'America/New_York' });
 
-  test('委任期間と署名日時をそれぞれの時点の時差で表示する', async ({
+  test('Grant の期間と署名日時をそれぞれの時点の時差で表示する', async ({
     page,
     context,
     baseURL,
@@ -175,7 +175,7 @@ test.describe('日時ごとの夏時間表示', () => {
 
     await expect(page.locator('#result-section')).toHaveAttribute('data-status', 'verified');
     await expect(page.locator('#detail-signer')).toContainText(
-      '2026年3月1日 7:00(UTC-05:00、America/New_York) から 2026年3月31日 8:00(UTC-04:00、America/New_York)'
+      '2026年3月1日 7:00(UTC-05:00、America/New_York) から 2026年3月15日 8:00(UTC-04:00、America/New_York)'
     );
     await expect(page.locator('#detail-time')).toContainText(
       '2026年3月10日 11:00(UTC-04:00、America/New_York)'

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
@@ -34,15 +35,12 @@ func TestFileTampering(t *testing.T) {
 	root := documentIdentity(t, 4)
 	leaf := documentIdentity(t, 5)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, now, 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", now, now.Add(24*time.Hour))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file")
 	documentWrite(t, path, []byte("original"))
 	comment := "コメント"
-	original, err := sign.File(path, leaf, &comment, delegation, now)
+	original, err := sign.File(path, leaf, &comment, signingGrant, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +56,8 @@ func TestFileTampering(t *testing.T) {
 		{"file.sha256", func(w map[string]any) { w["file"].(map[string]any)["sha256"] = strings.Repeat("0", 64) }},
 		{"signedAt", func(w map[string]any) { w["signedAt"] = "2026-01-02T00:00:00.000Z" }},
 		{"comment", func(w map[string]any) { w["comment"] = "変更" }},
-		{"delegation.removed", func(w map[string]any) { delete(w, "delegation") }},
-		{"delegation.replaced", func(w map[string]any) { w["delegation"] = map[string]any{"v": float64(1)} }},
+		{"grant.removed", func(w map[string]any) { delete(w, "grant") }},
+		{"grant.replaced", func(w map[string]any) { w["grant"] = map[string]any{"v": float64(1)} }},
 		{"signature", func(w map[string]any) { w["signature"] = w["signature"].(string)[:20] }},
 		{"unknown", func(w map[string]any) { w["extra"] = true }},
 	}

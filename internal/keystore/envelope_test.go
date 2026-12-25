@@ -217,9 +217,11 @@ func TestKeyStoreProtectionAndForce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "identity.json"), old, 0600); err != nil {
 		t.Fatal(err)
 	}
-	oldDelegation := []byte("old delegation")
-	if err := os.WriteFile(filepath.Join(dir, "delegation.json"), oldDelegation, 0600); err != nil {
-		t.Fatal(err)
+	linked := []string{"grant-file-sign.json", "grant-agreement.json", "delegation.json"}
+	for _, name := range linked {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old "+name), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := SaveIdentity(dir, replacement, pass, true); err != nil {
 		t.Fatal(err)
@@ -232,16 +234,17 @@ func TestKeyStoreProtectionAndForce(t *testing.T) {
 	if !bytes.Equal(old, backup) {
 		t.Fatal("元の暗号化鍵を退避できませんでした")
 	}
-	delegationBackups, _ := filepath.Glob(filepath.Join(dir, "delegation.json.bak-*"))
-	if len(delegationBackups) != 1 {
-		t.Fatalf("委任退避数 = %d", len(delegationBackups))
-	}
-	savedDelegation, _ := os.ReadFile(delegationBackups[0])
-	if !bytes.Equal(savedDelegation, oldDelegation) {
-		t.Fatal("旧委任を退避できません")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "delegation.json")); !os.IsNotExist(err) {
-		t.Fatal("旧委任が残っています")
+	for _, name := range linked {
+		backups, _ := filepath.Glob(filepath.Join(dir, name+".bak-*"))
+		if len(backups) != 1 {
+			t.Fatalf("%s の退避数 = %d", name, len(backups))
+		}
+		if saved, _ := os.ReadFile(backups[0]); string(saved) != "old "+name {
+			t.Fatalf("%s を退避できません", name)
+		}
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s が残っています", name)
+		}
 	}
 	loadedNew, err := LoadIdentity(dir, pass)
 	if err != nil {

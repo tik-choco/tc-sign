@@ -32,7 +32,15 @@ type VerifyOptions struct {
 	TSARoots         *x509.CertPool
 	RequireTimestamp bool
 	// DirectOnly が true なら、委任を添付した署名を(委任が有効でも無効でも)認めません。
-	DirectOnly  bool
+	DirectOnly bool
+	// AllowLegacyDelegation が true なら、用途の無い旧形式の委任(DelegationV1)を読みます。
+	// 過去に署名したファイルを確かめるための指定で、結果には必ず旧形式であることを示します。
+	AllowLegacyDelegation bool
+	// States は検証者が持つ状態記録(mist-state)です。RequireState は、Grant の発行者の記録(検証の前 24 時間以内のもの)を必須にします。
+	States       [][]byte
+	RequireState bool
+	// Verifier は検証者自身の DID です。使える相手を限った Grant を確かめるときに使います。
+	Verifier    string
 	Revocations [][]byte
 	Signers     []byte // nil は一覧の指定なし。空の一覧は誰も認めない。
 	SignerName  string
@@ -47,6 +55,7 @@ type Result struct {
 	Time              ResultTime               `json:"time"`
 	Comment           *string                  `json:"comment,omitempty"`
 	File              verificationFile         `json:"file"`
+	Grant             *ResultGrant             `json:"grant,omitempty"`
 	Delegation        *verificationDelegation  `json:"delegation,omitempty"`
 	Notices           []string                 `json:"notices"`
 	Errors            []string                 `json:"errors"`
@@ -86,10 +95,24 @@ type verificationFile struct {
 	SHA256      string  `json:"sha256"`
 	NameMatches bool    `json:"nameMatches"`
 }
+
+// ResultGrant は添付された Grant の判定です。Reason は認めなかった理由のコードです。
+// Issuer・Use・NotBefore・Expires は、Grant の形が正しいときだけ入ります。
+type ResultGrant struct {
+	Valid     bool   `json:"valid"`
+	Reason    string `json:"reason,omitempty"`
+	Issuer    string `json:"iss,omitempty"`
+	Use       string `json:"use,omitempty"`
+	NotBefore string `json:"nbf,omitempty"`
+	Expires   string `json:"exp,omitempty"`
+}
+
+// verificationDelegation は旧形式の委任(DelegationV1)の判定です。Legacy は常に true です。
 type verificationDelegation struct {
-	Valid bool   `json:"valid"`
-	Iat   string `json:"iat"`
-	Exp   string `json:"exp"`
+	Legacy bool   `json:"legacy"`
+	Valid  bool   `json:"valid"`
+	Iat    string `json:"iat"`
+	Exp    string `json:"exp"`
 }
 
 func regularFile(path string) (os.FileInfo, error) {
@@ -148,7 +171,7 @@ func PrettySignature(value any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func File(path string, id didkey.Identity, comment *string, delegation map[string]any, now time.Time) ([]byte, error) {
+func File(path string, id didkey.Identity, comment *string, signingGrant map[string]any, now time.Time) ([]byte, error) {
 	size, digest, err := hashFile(path)
 	if err != nil {
 		return nil, err
@@ -161,11 +184,15 @@ func File(path string, id didkey.Identity, comment *string, delegation map[strin
 	if comment != nil {
 		wire["comment"] = *comment
 	}
-	if delegation != nil {
-		if err := VerifyDelegation(delegation, now, id.DID); err != nil {
-			return nil, fmt.Errorf("委任が無効です: %w", err)
+	if signingGrant != nil {
+		raw, err := stablejson.Marshal(signingGrant)
+		if err != nil {
+			return nil, err
 		}
-		wire["delegation"] = DelegationFields(delegation)
+		if err := CheckGrant(raw, id.DID, now); err != nil {
+			return nil, err
+		}
+		wire["grant"] = signingGrant
 	}
 	if err := Wire(wire, id.PrivateKey); err != nil {
 		return nil, err
@@ -193,7 +220,7 @@ func readSignedDocument(path, label string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if info.Size() > limit {
-		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
+		return nil, fmt.Errorf("%sは %s 以下にしてください", label, sizeLabel(limit))
 	}
 	f, opened, err := openRegularFile(path)
 	if err != nil {
@@ -201,16 +228,23 @@ func readSignedDocument(path, label string, limit int64) ([]byte, error) {
 	}
 	defer f.Close()
 	if opened.Size() > limit {
-		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
+		return nil, fmt.Errorf("%sは %s 以下にしてください", label, sizeLabel(limit))
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("%sを読み込めません: %w", label, err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%sは 1 MiB 以下にしてください", label)
+		return nil, fmt.Errorf("%sは %s 以下にしてください", label, sizeLabel(limit))
 	}
 	return data, nil
+}
+
+func sizeLabel(limit int64) string {
+	if limit%(1<<20) == 0 {
+		return fmt.Sprintf("%d MiB", limit>>20)
+	}
+	return fmt.Sprintf("%d KiB", limit>>10)
 }
 
 func DetectSignature(path string) (bool, error) {
@@ -334,9 +368,14 @@ func PrintVerification(out io.Writer, result Result) error {
 		fmt.Fprintf(&text, "署名者: %s\n", result.Signer.ID)
 	}
 	if result.Signer.Delegated {
-		fmt.Fprintf(&text, "leaf: %s\n委任の root: %s\n委任期間: %s ～ %s\n", result.Signer.Leaf, result.Signer.Root, result.Delegation.Iat, result.Delegation.Exp)
-	} else if result.Delegation != nil {
-		fmt.Fprintln(&text, "注意: 委任は無効です(署名者は leaf 鍵として扱います)")
+		fmt.Fprintf(&text, "署名した鍵: %s\n", result.Signer.Leaf)
+		if g := result.Grant; g != nil {
+			fmt.Fprintf(&text, "Grant: %s が %s の用途で発行(%s ～ %s)\n", g.Issuer, g.Use, g.NotBefore, g.Expires)
+		} else {
+			fmt.Fprintf(&text, "旧形式の委任: %s が発行、用途の指定なし(%s ～ %s)\n", result.Signer.Root, result.Delegation.Iat, result.Delegation.Exp)
+		}
+	} else if result.Delegation != nil && result.Valid {
+		fmt.Fprintln(&text, "注意: 旧形式の委任は無効です(署名者は、署名した鍵として扱います)")
 	}
 	if result.SignedAt != "" {
 		fmt.Fprintf(&text, "署名日時: %s\n", result.SignedAt)

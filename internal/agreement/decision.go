@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
-	"github.com/tik-choco/tc-sign/internal/sign"
+	"github.com/tik-choco/tc-sign/internal/grant"
 )
 
 // 意思表示の値。
@@ -30,7 +30,13 @@ type Decision struct {
 	SignedAt    time.Time
 	Comment     *string
 
-	// Delegation は委任の 6 フィールドです。直接署名なら nil です。
+	// Grant は、当事者本人が署名した鍵に出した agreement の Grant です。本人の鍵による署名なら nil です。
+	Grant map[string]any
+
+	// StateDigest は、署名した時点の当事者の状態記録の digest です。Grant があるときだけ入ります。
+	StateDigest string
+
+	// Delegation は旧形式の委任の 6 フィールドです。読み取りだけを行い、票には数えません。
 	Delegation map[string]any
 	Extensions map[string]any
 }
@@ -50,7 +56,7 @@ func parseDecisionDoc(doc map[string]any) *Decision {
 	header(doc, DecisionType)
 	_, signed := doc["signature"]
 	check(signed, "missing-signature")
-	fields(doc, "type v agreementId party fromId decision signedAt signature", "comment delegation extensions criticalExtensions")
+	fields(doc, "type v agreementId party fromId decision signedAt signature", "comment grant stateDigest delegation extensions criticalExtensions")
 	choice, _ := str(doc["decision"])
 	check(isContentID(doc["agreementId"]) && (choice == Accept || choice == Reject || choice == Withdraw))
 	d := &Decision{Doc: doc, AgreementID: doc["agreementId"].(string), Decision: choice}
@@ -65,7 +71,21 @@ func parseDecisionDoc(doc map[string]any) *Decision {
 		check(len(comment) <= 4096, "resource-limit")
 		d.Comment = &comment
 	}
+	_, hasState := doc["stateDigest"]
+	if raw, has := doc["grant"]; has {
+		// 用途や期間の誤りは票ごとの除外にするので、ここでは当事者と署名者の対応に要る項目だけを調べる。
+		g := asObject(raw)
+		checkDID(g["iss"])
+		checkDID(g["aud"])
+		check(len(canonical(g)) <= grant.MaxSize, "resource-limit")
+		check(hasState && isDigest(doc["stateDigest"]))
+		d.Grant = g
+		d.StateDigest = doc["stateDigest"].(string)
+	} else {
+		check(!hasState)
+	}
 	if raw, has := doc["delegation"]; has {
+		check(d.Grant == nil)
 		g := fields(raw, "v root leaf iat exp sig", "")
 		version, _ := integer(g["v"])
 		check(version == 1)
@@ -87,7 +107,9 @@ func bindDecision(p *Proposal, d *Decision) {
 	check(d.AgreementID == p.ID, "decision-agreement-mismatch")
 	_, listed := p.Party(d.Party)
 	check(listed, "party-unlisted")
-	if d.Delegation != nil {
+	if d.Grant != nil {
+		check(d.Party == d.Grant["iss"] && d.FromID == d.Grant["aud"], "party-mismatch")
+	} else if d.Delegation != nil {
 		check(d.Party == d.Delegation["root"] && d.FromID == d.Delegation["leaf"], "party-mismatch")
 	} else {
 		check(d.Party == d.FromID, "party-mismatch")
@@ -112,6 +134,17 @@ func verifySignature(d *Decision) {
 	e := newError("signature-mismatch")
 	e.DecisionID = d.ID
 	failWith(e)
+}
+
+// verifyGrant は、d の Grant が当事者本人の意思表示として認められるかを調べ、認めない理由のコードを返します。
+func verifyGrant(d *Decision, at time.Time, timeProven bool, verifier string, states *grant.States) string {
+	_, reason := grant.Verify(canonical(d.Grant), grant.Request{
+		At: at, TimeProven: timeProven, Holder: d.FromID, Verifier: verifier, Use: grant.Agreement, Resource: d.AgreementID,
+	}, states)
+	if reason == "" {
+		reason = states.CheckRecord(d.Party, d.StateDigest, d.FromID, at)
+	}
+	return reason
 }
 
 // DecisionID は意思表示の生バイト列から decisionId を計算します(署名の検証はしません)。
@@ -144,7 +177,7 @@ func KeySigner(key ed25519.PrivateKey) Signer { return keySigner{key} }
 
 // DecisionOptions は意思表示の任意項目です。
 type DecisionOptions struct {
-	// Party が空なら、委任があれば委任の root、なければ署名者自身になります。
+	// Party が空なら、Grant があればその発行者、なければ署名者自身になります。
 	Party string
 
 	// SignedAt がゼロ値なら現在時刻です。ミリ秒に切り捨てます。
@@ -153,8 +186,9 @@ type DecisionOptions struct {
 	// Comment は説明に留まり、条件の追加・変更や条件付き同意を表せません(最大 4 KiB)。
 	Comment *string
 
-	// Delegation は sign.IssueDelegation の結果などの委任です。
-	Delegation map[string]any
+	// Grant は当事者本人が署名者に出した agreement の Grant です。State は本人の状態記録で、必ず一緒に渡します。
+	Grant map[string]any
+	State []byte
 
 	// Extensions と CriticalExtensions は §3.5 の拡張です。必須の拡張は v1 のコアでは理解できないので署名できません。
 	Extensions         map[string]any
@@ -163,16 +197,16 @@ type DecisionOptions struct {
 
 // SignDecision は提案に対する意思表示(accept / reject / withdraw)に key で署名し、
 // 整形した JSON(.msdecision)と decisionId を返します。
-// 委任(sign.IssueDelegation の結果)を渡すと、party はその root になります。
-func SignDecision(proposal []byte, key ed25519.PrivateKey, party, decision string, signedAt time.Time, comment *string, delegation map[string]any) (document []byte, decisionID string, err error) {
+// signingGrant と state を渡すと、party は Grant の発行者になります。
+func SignDecision(proposal []byte, key ed25519.PrivateKey, party, decision string, signedAt time.Time, comment *string, signingGrant map[string]any, state []byte) (document []byte, decisionID string, err error) {
 	if len(key) != ed25519.PrivateKeySize {
 		return nil, "", newError("crypto-error")
 	}
-	return SignDecisionWith(proposal, KeySigner(key), decision, DecisionOptions{Party: party, SignedAt: signedAt, Comment: comment, Delegation: delegation})
+	return SignDecisionWith(proposal, KeySigner(key), decision, DecisionOptions{Party: party, SignedAt: signedAt, Comment: comment, Grant: signingGrant, State: state})
 }
 
 // SignDecisionWith は任意の Signer で意思表示に署名します。
-// 署名直前に提案の厳格な検査、期限、委任の有効性を確認し、署名を fromId の鍵で自己検証します(§4.1)。
+// 署名直前に提案の厳格な検査、期限、Grant の有効性を確認し、署名を fromId の鍵で自己検証します(§4.1)。
 func SignDecisionWith(proposalRaw []byte, signer Signer, decision string, options DecisionOptions) (document []byte, decisionID string, err error) {
 	defer recoverError(&err)
 	p := parseProposalDoc(readDocument(proposalRaw, ProposalLimit))
@@ -186,8 +220,8 @@ func SignDecisionWith(proposalRaw []byte, signer Signer, decision string, option
 
 	party := options.Party
 	if party == "" {
-		if root, ok := options.Delegation["root"].(string); ok {
-			party = root
+		if issuer, ok := options.Grant["iss"].(string); ok {
+			party = issuer
 		} else {
 			party = fromID
 		}
@@ -204,8 +238,12 @@ func SignDecisionWith(proposalRaw []byte, signer Signer, decision string, option
 	if options.Comment != nil {
 		doc["comment"] = *options.Comment
 	}
-	if options.Delegation != nil {
-		doc["delegation"] = options.Delegation
+	if options.Grant != nil {
+		check(options.State != nil, "missing-state")
+		root, digest, stateErr := grant.InspectState(options.State)
+		check(stateErr == nil && root == options.Grant["iss"], "invalid-state")
+		doc["grant"] = options.Grant
+		doc["stateDigest"] = digest
 	}
 	if options.Extensions != nil {
 		doc["extensions"] = options.Extensions
@@ -223,8 +261,11 @@ func SignDecisionWith(proposalRaw []byte, signer Signer, decision string, option
 	if p.ExpiresAt != nil {
 		check(!at.After(*p.ExpiresAt), "decision-after-deadline")
 	}
-	if d.Delegation != nil {
-		check(sign.VerifyDelegation(d.Delegation, at, fromID) == nil, "invalid-delegation")
+	if d.Grant != nil {
+		var states grant.States
+		_, _, stateErr := states.Add(options.State, at)
+		check(stateErr == nil, "invalid-state")
+		check(verifyGrant(d, at, false, "", &states) == "", "invalid-grant")
 	}
 	unsigned := make(map[string]any, len(d.Doc))
 	for key, value := range d.Doc {

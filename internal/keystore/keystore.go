@@ -17,6 +17,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/didkey"
 	"github.com/tik-choco/tc-sign/internal/envvar"
 	"github.com/tik-choco/tc-sign/internal/fileio"
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
@@ -424,8 +425,15 @@ func saveIdentity(dir string, id didkey.Identity, storage string, password []byt
 			err = errors.Join(err, cleanup())
 		}
 	}()
-	delegationPath := filepath.Join(dir, "delegation.json")
-	var delegationBackup string
+	// 退避した Grant と委任は、書き込みに失敗したら元に戻す。
+	type moved struct{ from, to string }
+	var backups []moved
+	restore := func(cause error) error {
+		for _, m := range backups {
+			cause = errors.Join(cause, os.Rename(m.to, m.from))
+		}
+		return cause
+	}
 	if force {
 		suffix := ".bak-" + time.Now().UTC().Format("20060102T150405.000000000Z")
 		if exists {
@@ -433,59 +441,74 @@ func saveIdentity(dir string, id didkey.Identity, storage string, password []byt
 				return fmt.Errorf("既存鍵の退避: %w", err)
 			}
 		}
-		if _, err := os.Stat(delegationPath); err == nil {
-			delegationBackup = delegationPath + suffix
-			if err := os.Rename(delegationPath, delegationBackup); err != nil {
-				return fmt.Errorf("既存委任の退避: %w", err)
+		for _, name := range linkedFiles {
+			from := filepath.Join(dir, name)
+			if err := os.Rename(from, from+suffix); err == nil {
+				backups = append(backups, moved{from, from + suffix})
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return restore(fmt.Errorf("既存の Grant の退避: %w", err))
 			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
 		}
 	}
 	if err := fileio.WriteAtomic(path, data, 0600); err != nil {
-		if delegationBackup != "" {
-			return errors.Join(err, os.Rename(delegationBackup, delegationPath))
-		}
-		return err
+		return restore(err)
 	}
 	return nil
 }
 
-func LoadDelegation(dir string) (map[string]any, error) {
-	data, err := jsoninput.Read(filepath.Join(dir, "delegation.json"), nil)
+// legacyDelegationFile は旧形式の委任(DelegationV1)です。もう使いませんが、残っていれば案内します。
+const legacyDelegationFile = "delegation.json"
+
+func grantFile(use string) string { return "grant-" + use + ".json" }
+
+// linkedFiles は、鍵に結び付いていて、鍵を作り直すと使えなくなるファイルです。
+var linkedFiles = []string{grantFile(grant.FileSign), grantFile(grant.Agreement), legacyDelegationFile}
+
+// LoadGrant は用途 use の Grant を読み込みます。なければ os.ErrNotExist を返します。
+func LoadGrant(dir, use string) (map[string]any, error) {
+	data, err := jsoninput.Read(filepath.Join(dir, grantFile(use)), nil)
 	if err != nil {
 		return nil, err
 	}
-	var d map[string]any
-	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &d) != nil || d == nil {
-		return nil, errors.New("委任ファイルの JSON が不正です")
+	var g map[string]any
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &g) != nil || g == nil {
+		return nil, errors.New("Grant のファイルの JSON が不正です")
 	}
-	return d, nil
+	return g, nil
 }
 
-func SaveDelegation(dir string, d map[string]any) error {
-	data, err := json.MarshalIndent(sign.DelegationFields(d), "", "  ")
+// SaveGrant は検査済みの Grant を、用途 use のものとして保存します。
+func SaveGrant(dir, use string, g map[string]any) error {
+	data, err := sign.PrettySignature(g)
 	if err != nil {
 		return err
-	}
-	if len(data)+1 > jsoninput.MaxKeySize {
-		return errors.New("委任ファイルは 64 KiB 以下にしてください")
 	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	return fileio.WriteAtomic(filepath.Join(dir, "delegation.json"), append(data, '\n'), 0600)
+	return fileio.WriteAtomic(filepath.Join(dir, grantFile(use)), data, 0600)
 }
 
-func UnlinkDelegation(dir string) error {
+// HasLegacyDelegation は、旧形式の委任がリンクされたまま残っているかを返します。
+func HasLegacyDelegation(dir string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(dir, legacyDelegationFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Unlink はリンク中の Grant と旧形式の委任を外します。
+func Unlink(dir string) error {
 	unlock, err := Lock(dir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	err = os.Remove(filepath.Join(dir, "delegation.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	for _, name := range linkedFiles {
+		if removeErr := os.Remove(filepath.Join(dir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			err = errors.Join(err, removeErr)
+		}
 	}
 	return err
 }

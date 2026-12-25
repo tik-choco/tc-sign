@@ -18,9 +18,11 @@ import (
 	"github.com/tik-choco/tc-sign/internal/didkey"
 	"github.com/tik-choco/tc-sign/internal/envvar"
 	"github.com/tik-choco/tc-sign/internal/fileio"
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
+	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 )
 
@@ -29,15 +31,15 @@ const version = "0.1.0"
 const usage = `mistsign - ファイル電子署名 CLI
 
 使い方:
-  mistsign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--signers ファイル [--name 名前]] 入力
+  mistsign [-o 出力] [--comment 文] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] [--revocations ファイル ...] [--state ファイル ...] [--signers ファイル [--name 名前]] 入力
   mistsign sign [-o 出力] [--comment 文] [--no-delegation] [--timestamp] [--tsa URL] [--tsa-roots ファイル] [--password-file ファイル] 入力
-  mistsign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--direct-only] [--tsa-roots ファイル] [--revocations ファイル ...] [--json] 入力
+  mistsign verify [--sig 署名ファイル] [--expect DID] [--signers ファイル [--name 名前]] [--timestamp-file ファイル] [--require-timestamp] [--direct-only] [--tsa-roots ファイル] [--revocations ファイル ...] [--state ファイル ...] [--require-state] [--verifier DID] [--allow-legacy-delegation] [--json] 入力
   mistsign inspect [--json] 署名ファイル
   mistsign request --to DID [--to DID ...] [--terms 文] [--purpose 用途] [--ttl 14d] [--media-type 種類] [-o 出力] 入力
   mistsign identity [--json]
-  mistsign accept|reject|withdraw [--comment 文] [--no-delegation] [--password-file ファイル] [-o 出力] 提案ファイル
-  mistsign bundle [--revocations ファイル ...] [-o 出力] 提案ファイル|束 [意思表示 ...] [束 ...]
-  mistsign verify [--decision 意思表示 ...] [--signers ファイル] [--revocations ファイル ...] [--tsa-roots ファイル] [--expect 合意ID] [--require-timestamp] [--require-content] [--direct-only] [--json] 提案ファイル|束
+  mistsign accept|reject|withdraw [--comment 文] [--no-delegation] [--state ファイル] [--password-file ファイル] [-o 出力] 提案ファイル
+  mistsign bundle [--revocations ファイル ...] [--state ファイル ...] [-o 出力] 提案ファイル|束 [意思表示 ...] [束 ...]
+  mistsign verify [--decision 意思表示 ...] [--signers ファイル] [--revocations ファイル ...] [--state ファイル ...] [--tsa-roots ファイル] [--expect 合意ID] [--require-timestamp] [--require-content] [--direct-only] [--verifier DID] [--json] 提案ファイル|束
   mistsign timestamp [--tsa URL] [--tsa-roots ファイル] [-o 出力] [--digest] 署名ファイル
   mistsign key generate [--force] [--storage auto|keychain|password] [--password-file ファイル]
   mistsign key show [--json]
@@ -47,7 +49,7 @@ const usage = `mistsign - ファイル電子署名 CLI
   mistsign key storage keychain|password [--password-file ファイル]
   mistsign key link 入力|-
   mistsign key unlink
-  mistsign key delegate --leaf DID [--ttl 60d] [--password-file ファイル]
+  mistsign key delegate --leaf DID [--ttl 7d] [--password-file ファイル]
   mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file ファイル] [--keystore ディレクトリ]
   mistsign version
   mistsign help
@@ -60,10 +62,12 @@ const usage = `mistsign - ファイル電子署名 CLI
 既存の出力先は上書きしません。
 
 MISTL と使う場合:
-  mistsign の鍵を MISTL のルート DID に紐づけると、署名は MISTL の DID のものとして検証されます。
-    mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -
-  (mistl の開発版では mistl key link-mistsign でも同じことができ、mistl sign / mistl verify は mistsign を呼び出します)
-  MISTL のルート DID からの委任を失効させる文書は、ルート鍵を持つ mistl が発行します(mistl 側で追加予定)。
+  mistsign の鍵に、MISTL のルート DID からファイル署名用の Grant(用途と期限を決めた許可証)を渡すと、
+  署名は MISTL の DID のものとして検証されます。Grant の期限は最長 14 日なので、切れる前に同じコマンドで更新します。
+    mistl key link-mistsign
+  用途の指定がない旧形式の委任(公開済みの mistl 0.4.0-beta.1 が発行するもの)は使えません。
+  旧形式の委任で過去に署名したファイルは、verify に --allow-legacy-delegation を付けたときだけ確かめられます。
+  MISTL のルート DID が許可した鍵を失効させる文書は、ルート鍵を持つ mistl が発行します。
     mistl key revoke --leaf DID -o revocations.json
     mistsign verify --revocations revocations.json 署名ファイル
   時刻証明・失効の適用・署名者の一覧・合意は mistsign だけが扱います。
@@ -174,15 +178,15 @@ func (paths *revocationPaths) Set(path string) error {
 func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	var output, comment, passwordFile, store, sigPath, expect string
-	var tsaURL, tsaRoots, timestampFile, signersFile, signerName string
-	var revocations revocationPaths
-	var noDelegation, asJSON, withTimestamp, requireTimestamp, directOnly bool
+	var tsaURL, tsaRoots, timestampFile, signersFile, signerName, verifier string
+	var revocations, states revocationPaths
+	var noDelegation, asJSON, withTimestamp, requireTimestamp, requireState, directOnly, allowLegacy bool
 	if command != "verify" {
 		fs.StringVar(&output, "o", "", "出力先")
 		fs.StringVar(&comment, "comment", "", "署名に含めるコメント")
 		fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 		fs.StringVar(&store, "keystore", "", "鍵ストア")
-		fs.BoolVar(&noDelegation, "no-delegation", false, "委任を添付しない")
+		fs.BoolVar(&noDelegation, "no-delegation", false, "Grant を添付しない")
 		fs.BoolVar(&withTimestamp, "timestamp", false, "時刻証明を取得する")
 		fs.StringVar(&tsaURL, "tsa", "", "タイムスタンプ局の URL")
 	}
@@ -194,8 +198,12 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		fs.BoolVar(&asJSON, "json", false, "検証結果を JSON で出力")
 		fs.StringVar(&timestampFile, "timestamp-file", "", "時刻証明ファイル")
 		fs.BoolVar(&requireTimestamp, "require-timestamp", false, "確認済みの時刻証明を必須にする")
-		fs.BoolVar(&directOnly, "direct-only", false, "委任された鍵による署名を認めない(本人の鍵の署名だけを認める)")
+		fs.BoolVar(&directOnly, "direct-only", false, "Grant や委任を使った署名を認めない(本人の鍵の署名だけを認める)")
+		fs.BoolVar(&allowLegacy, "allow-legacy-delegation", false, "用途の指定がない旧形式の委任を読む(過去に署名したファイルの確認用)")
 		fs.Var(&revocations, "revocations", "失効文書のファイル(複数回指定可)")
+		fs.Var(&states, "state", "状態記録のファイル(複数回指定可)")
+		fs.BoolVar(&requireState, "require-state", false, "Grant の発行者の 24 時間以内の状態記録を必須にする")
+		fs.StringVar(&verifier, "verifier", "", "検証者自身の DID(使える相手を限った Grant の確認用)")
 	}
 	fs.StringVar(&tsaRoots, "tsa-roots", "", "信頼する TSA ルート証明書の PEM ファイル")
 	if err := parseFlags(fs, args, 1); err != nil {
@@ -224,7 +232,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 				}
 			}
 		} else {
-			for _, name := range []string{"sig", "expect", "signers", "name", "json", "timestamp-file", "require-timestamp", "direct-only", "revocations"} {
+			for _, name := range []string{"sig", "expect", "signers", "name", "json", "timestamp-file", "require-timestamp", "direct-only", "allow-legacy-delegation", "revocations", "state", "require-state", "verifier"} {
 				if setFlags[name] {
 					return fmt.Errorf("署名では --%s オプションは指定できません", name)
 				}
@@ -232,6 +240,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		}
 	}
 	if command == "verify" || autoVerify {
+		var err error
 		if setFlags["name"] && !setFlags["signers"] {
 			return errors.New("--name は --signers と併せて指定してください")
 		}
@@ -243,7 +252,13 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		}
 		fmt.Fprintln(stderr, "検証:", input)
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
-		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp, DirectOnly: directOnly}
+		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp, RequireState: requireState, DirectOnly: directOnly, AllowLegacyDelegation: allowLegacy, Verifier: verifier}
+		if err := checkVerifier(verifier, setFlags["verifier"]); err != nil {
+			return err
+		}
+		if opts.States, err = readStates(states); err != nil {
+			return err
+		}
 		return runVerification(input, sigPath, signersFile, timestampFile, setFlags["timestamp-file"], tsaRoots, setFlags["tsa-roots"], inputIsSignature, asJSON, revocations, opts, stdout)
 	}
 	var includedComment *string
@@ -252,6 +267,16 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	}
 	fmt.Fprintln(stderr, "署名:", input)
 	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, withTimestamp, tsaURL, tsaRoots, setFlags["tsa-roots"], stdin, stdout, stderr)
+}
+
+func checkVerifier(did string, set bool) error {
+	if !set {
+		return nil
+	}
+	if _, err := didkey.ToPublicKey(did); err != nil {
+		return fmt.Errorf("--verifier の DID が正しくありません: %w", err)
+	}
+	return nil
 }
 
 func runVerification(input, sigPath, signersFile, timestampFile string, timestampFileSet bool, tsaRoots string, tsaRootsSet, inputIsSignature, asJSON bool, revocationFiles []string, opts sign.VerifyOptions, stdout io.Writer) error {
@@ -339,14 +364,14 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 	defer clear(id.PrivateKey)
 
 	now := time.Now()
-	var delegation map[string]any
+	var signingGrant map[string]any
 	if !noDelegation {
-		delegation, err = activeDelegation(dir, id.DID, now, stderr)
+		signingGrant, err = activeGrant(dir, id.DID, grant.FileSign, now, stderr)
 		if err != nil {
 			return err
 		}
 	}
-	data, err := sign.File(input, id, comment, delegation, now)
+	data, err := sign.File(input, id, comment, signingGrant, now)
 	if err != nil {
 		return err
 	}
@@ -527,22 +552,49 @@ func ensureNotExists(path string) error {
 	return nil
 }
 
-func activeDelegation(dir, did string, now time.Time, stderr io.Writer) (map[string]any, error) {
-	delegation, err := keystore.LoadDelegation(dir)
+func readStates(paths []string) ([][]byte, error) {
+	var states [][]byte
+	for _, path := range paths {
+		data, err := sign.ReadState(path)
+		if err != nil {
+			return nil, fmt.Errorf("状態記録 %q: %w", path, err)
+		}
+		states = append(states, data)
+	}
+	return states, nil
+}
+
+// activeGrant はリンク中の、用途 use の Grant を返します。リンクしていなければ nil です。
+func activeGrant(dir, did, use string, now time.Time, stderr io.Writer) (map[string]any, error) {
+	g, err := keystore.LoadGrant(dir, use)
 	if errors.Is(err, os.ErrNotExist) {
+		legacy, err := keystore.HasLegacyDelegation(dir)
+		if err != nil {
+			return nil, err
+		}
+		if legacy {
+			return nil, errors.New("リンク中の委任は、用途の指定がない旧形式なので使えません。mistl key link-mistsign で Grant をリンクし直すか、--no-delegation を指定してください")
+		}
 		return nil, nil
 	}
-	if err == nil {
-		err = sign.VerifyDelegation(delegation, now, did)
-	}
 	if err != nil {
-		return nil, fmt.Errorf("委任が無効です。mistl key delegate --leaf %s で再発行するか、--no-delegation を指定してください: %w", did, err)
+		return nil, err
 	}
-	exp, _ := time.Parse(time.RFC3339, delegation["exp"].(string))
-	if exp.Sub(now) < 7*24*time.Hour {
-		fmt.Fprintln(stderr, "注意: 委任の有効期限まで7日未満です")
+	raw, err := stablejson.Marshal(g)
+	if err != nil {
+		return nil, err
 	}
-	return delegation, nil
+	info, reason := grant.Usable(raw, did, now)
+	if reason == "" && info.Use != use {
+		reason = "purpose"
+	}
+	if reason != "" {
+		return nil, fmt.Errorf("リンク中の Grant は使えません: %s。mistl key link-mistsign で出し直すか、--no-delegation を指定してください", sign.GrantReason(reason))
+	}
+	if info.Expires.Sub(now) < 24*time.Hour && use == grant.FileSign {
+		fmt.Fprintln(stderr, "注意: Grant の有効期限まで24時間未満です")
+	}
+	return g, nil
 }
 
 func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -573,11 +625,11 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			fs.StringVar(&output, "o", "", "出力先")
 			fs.StringVar(&exportPassphraseFile, "export-passphrase-file", "", "書き出し用パスフレーズファイル")
 		case "delegate":
-			fs.StringVar(&leaf, "leaf", "", "委任先の DID")
-			fs.StringVar(&ttlText, "ttl", "60d", "委任の有効期間")
+			fs.StringVar(&leaf, "leaf", "", "署名を任せる鍵の DID")
+			fs.StringVar(&ttlText, "ttl", "7d", "Grant の有効期間(最長 14d)")
 		}
 	case "show":
-		fs.BoolVar(&asJSON, "json", false, "鍵と委任を JSON で出力")
+		fs.BoolVar(&asJSON, "json", false, "鍵と Grant を JSON で出力")
 	case "storage":
 		fs.StringVar(&passwordFile, "password-file", "", "パスワードファイル")
 	case "link":
@@ -621,7 +673,7 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "link":
 		return linkKey(dir, fs.Arg(0), stdin)
 	case "unlink":
-		return keystore.UnlinkDelegation(dir)
+		return keystore.Unlink(dir)
 	case "generate", "import":
 		if storage == "auto" {
 			fs.Visit(func(f *flag.Flag) {
@@ -639,20 +691,20 @@ func runKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		ttl, err := sign.ParseTTL(ttlText)
 		if err != nil {
-			return err
+			return errors.New("--ttl は 1〜14 日の範囲で 7d のように指定してください")
 		}
 		id, err := unlockKey(dir, passwordFile, stdin, stderr)
 		if err != nil {
 			return err
 		}
 		defer clear(id.PrivateKey)
-		delegation, err := sign.IssueDelegation(id.PrivateKey, leaf, time.Now(), ttl)
+		issued, err := grant.Issue(id.PrivateKey, leaf, time.Now(), ttl)
 		if err != nil {
 			return err
 		}
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(delegation)
+		return encoder.Encode(issued)
 	default: // export
 		return exportKey(dir, output, passwordFile, exportPassphraseFile, stdin, stdout, stderr)
 	}
@@ -668,7 +720,7 @@ func revokeKey(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flags(stderr)
 	store := fs.String("keystore", "", "鍵ストア")
 	passwordFile := fs.String("password-file", "", "パスワードファイル")
-	leaf := fs.String("leaf", "", "失効させる委任先の DID")
+	leaf := fs.String("leaf", "", "失効させる鍵の DID")
 	atText := fs.String("at", "", "失効の開始時刻(RFC 3339)")
 	reason := fs.String("reason", "", "失効の理由")
 	from := fs.String("from", "", "引き継ぐ失効文書")
@@ -854,16 +906,76 @@ func linkKey(dir, path string, stdin io.Reader) error {
 	}
 	data, err := jsoninput.Read(path, stdin)
 	if err != nil {
-		return fmt.Errorf("委任の読み込み: %w", err)
+		return fmt.Errorf("Grant の読み込み: %w", err)
 	}
-	var delegation map[string]any
-	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &delegation) != nil {
-		return errors.New("委任を JSON として読み込めません")
+	var input map[string]any
+	if jsoninput.ValidateCharacters(data) != nil || json.Unmarshal(data, &input) != nil || input == nil {
+		return errors.New("Grant を JSON として読み込めません")
 	}
-	if err := sign.VerifyDelegation(delegation, time.Now(), did); err != nil {
-		return err
+	if _, legacy := input["leaf"]; legacy {
+		return errors.New("用途の指定がない旧形式の委任は使えません。mistl を更新し、mistl key link-mistsign で Grant をリンクしてください")
 	}
-	return keystore.SaveDelegation(dir, delegation)
+	// mistl key delegate は {"grants":[...]} を出力する。
+	items := []any{input}
+	if list, ok := input["grants"].([]any); ok {
+		items = list
+	}
+	if len(items) == 0 {
+		return errors.New("Grant がありません")
+	}
+	// すべて確かめてから保存する。一部だけをリンクした状態にしない。
+	grants := map[string]map[string]any{}
+	for _, item := range items {
+		raw, err := stablejson.Marshal(item)
+		if err != nil {
+			return err
+		}
+		info, reason := grant.Usable(raw, did, time.Now())
+		if reason == "" && info.Use != grant.FileSign && info.Use != grant.Agreement {
+			reason = "purpose"
+		}
+		if reason == "purpose" || reason == "action" {
+			return errors.New("mistsign で使えるのは、用途が file-sign か agreement の Grant だけです。mistl key link-mistsign を使うか、mistl key delegate に --use file-sign を指定してください")
+		}
+		if reason != "" {
+			return fmt.Errorf("この鍵では使えない Grant です: %s", sign.GrantReason(reason))
+		}
+		if grants[info.Use] != nil {
+			return errors.New("同じ用途の Grant が複数あります")
+		}
+		grants[info.Use] = item.(map[string]any)
+	}
+	for use, g := range grants {
+		if err := keystore.SaveGrant(dir, use, g); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type linkedGrant struct {
+	Issuer  string `json:"iss"`
+	Use     string `json:"use"`
+	Expires string `json:"exp"`
+}
+
+func readLinked(dir, use string) (*linkedGrant, error) {
+	g, err := keystore.LoadGrant(dir, use)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := stablejson.Marshal(g)
+	if err != nil {
+		return nil, err
+	}
+	info, err := grant.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &linkedGrant{info.Issuer, info.Use, sign.FormatTime(info.Expires)}, nil
 }
 
 func showKey(dir string, asJSON bool, stdout io.Writer) error {
@@ -872,40 +984,39 @@ func showKey(dir string, asJSON bool, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	info := struct {
-		DID        string            `json:"did"`
-		CreatedAt  string            `json:"createdAt,omitempty"`
-		Storage    string            `json:"storage"`
-		Delegation map[string]string `json:"delegation,omitempty"`
-	}{DID: did, CreatedAt: document.CreatedAt, Storage: document.Storage}
-	delegation, err := keystore.LoadDelegation(dir)
-	if err == nil {
-		root, rootOK := delegation["root"].(string)
-		exp, expOK := delegation["exp"].(string)
-		if !rootOK || !expOK {
-			return errors.New("リンク中の委任に root または有効期限がありません")
-		}
-		info.Delegation = map[string]string{"root": root, "exp": exp}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	fileSign, err := readLinked(dir, grant.FileSign)
+	if err != nil {
+		return err
+	}
+	agreementGrant, err := readLinked(dir, grant.Agreement)
+	if err != nil {
+		return err
+	}
+	legacy, err := keystore.HasLegacyDelegation(dir)
+	if err != nil {
 		return err
 	}
 	if asJSON {
-		return json.NewEncoder(stdout).Encode(info)
+		return json.NewEncoder(stdout).Encode(struct {
+			DID              string       `json:"did"`
+			CreatedAt        string       `json:"createdAt,omitempty"`
+			Storage          string       `json:"storage"`
+			Grant            *linkedGrant `json:"grant,omitempty"`
+			AgreementGrant   *linkedGrant `json:"agreementGrant,omitempty"`
+			LegacyDelegation bool         `json:"legacyDelegation,omitempty"`
+		}{did, document.CreatedAt, document.Storage, fileSign, agreementGrant, legacy})
 	}
-	if _, err := fmt.Fprintln(stdout, "DID:", did); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(stdout, "保存方式:", storageLabel(info.Storage)); err != nil {
-		return err
-	}
-	if info.CreatedAt != "" {
-		if _, err := fmt.Fprintln(stdout, "作成日時:", info.CreatedAt); err != nil {
-			return err
+	var text strings.Builder
+	fmt.Fprintln(&text, "DID:", did)
+	fmt.Fprintln(&text, "保存方式:", storageLabel(document.Storage))
+	for _, g := range []*linkedGrant{fileSign, agreementGrant} {
+		if g != nil {
+			fmt.Fprintf(&text, "Grant (%s): %s(有効期限: %s)\n", g.Use, g.Issuer, g.Expires)
 		}
 	}
-	if info.Delegation != nil {
-		_, err := fmt.Fprintf(stdout, "委任の root: %s\n委任の有効期限: %s\n", info.Delegation["root"], info.Delegation["exp"])
-		return err
+	if legacy {
+		fmt.Fprintln(&text, "注意: 旧形式の委任が残っています。もう使えません。mistl key link-mistsign で Grant をリンクしてください")
 	}
-	return nil
+	_, err = io.WriteString(stdout, text.String())
+	return err
 }

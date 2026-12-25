@@ -182,7 +182,7 @@ type signatureInput struct {
 	File       fileInput      `json:"file"`
 	SignedAtMs int64          `json:"signedAtMs"`
 	Comment    *string        `json:"comment,omitempty"`
-	Delegation map[string]any `json:"delegation,omitempty"`
+	Grant      map[string]any `json:"grant,omitempty"`
 	FromID     string         `json:"fromId,omitempty"` // override only to exercise key mismatch rejection
 }
 type signatureOutput struct {
@@ -205,7 +205,7 @@ func evalSignature(in signatureInput) signatureOutput {
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, in.File.Name)
 	check(os.WriteFile(path, in.File.Data, 0600))
-	raw, err := sign.File(path, identity, in.Comment, in.Delegation, at(in.SignedAtMs))
+	raw, err := sign.File(path, identity, in.Comment, in.Grant, at(in.SignedAtMs))
 	if err != nil {
 		return signatureOutput{}
 	}
@@ -279,6 +279,11 @@ type verifyInput struct {
 	NowMs            int64     `json:"nowMs"`
 	Expect           string    `json:"expect,omitempty"`
 	RequireTimestamp bool      `json:"requireTimestamp"`
+	DirectOnly       bool      `json:"directOnly,omitempty"`
+	AllowLegacy      bool      `json:"allowLegacyDelegation,omitempty"`
+	RequireState     bool      `json:"requireState,omitempty"`
+	Verifier         string    `json:"verifier,omitempty"`
+	States           []string  `json:"states,omitempty"`
 	Timestamp        []byte    `json:"timestampBase64,omitempty"`
 	Roots            [][]byte  `json:"rootsBase64,omitempty"`
 	Revocations      []string  `json:"revocations,omitempty"`
@@ -297,12 +302,16 @@ func evalVerify(in verifyInput) verifyOutput {
 	if err != nil {
 		return verifyOutput{Status: sign.ExplainError, ExitCode: 1, Diagnostic: err.Error()}
 	}
-	opts := sign.VerifyOptions{Expect: in.Expect, Now: at(in.NowMs), Timestamp: in.Timestamp, TSARoots: pool, RequireTimestamp: in.RequireTimestamp, SignerName: in.SignerName}
+	opts := sign.VerifyOptions{Expect: in.Expect, Now: at(in.NowMs), Timestamp: in.Timestamp, TSARoots: pool, RequireTimestamp: in.RequireTimestamp, SignerName: in.SignerName,
+		DirectOnly: in.DirectOnly, AllowLegacyDelegation: in.AllowLegacy, RequireState: in.RequireState, Verifier: in.Verifier}
 	if in.Signers != nil {
 		opts.Signers = []byte(*in.Signers)
 	}
 	for _, r := range in.Revocations {
 		opts.Revocations = append(opts.Revocations, []byte(r))
+	}
+	for _, state := range in.States {
+		opts.States = append(opts.States, []byte(state))
 	}
 	raw := []byte(in.Signature)
 	if in.SignatureBase64 != nil {

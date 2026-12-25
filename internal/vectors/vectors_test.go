@@ -80,5 +80,6 @@ func TestReplayVectors(t *testing.T) {
 	t.Run("delegation", func(t *testing.T) { replay(t, "delegation", evalDelegation) })
 	t.Run("revocation", func(t *testing.T) { replay(t, "revocation", evalRevocation) })
 	t.Run("verify", func(t *testing.T) { replay(t, "verify", evalVerify) })
+	t.Run("agreement-grant", func(t *testing.T) { replay(t, "agreement-grant", evalAgreement) })
 	t.Run("timestamp", func(t *testing.T) { replay(t, "timestamp", evalTimestamp) })
 }

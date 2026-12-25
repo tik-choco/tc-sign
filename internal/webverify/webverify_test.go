@@ -56,7 +56,7 @@ func dummyIdentity(b byte) didkey.Identity {
 	}
 }
 
-func makeSig(t *testing.T, id didkey.Identity, name string, data []byte, signedAt time.Time, del map[string]any) []byte {
+func makeSig(t *testing.T, id didkey.Identity, name string, data []byte, signedAt time.Time, signingGrant map[string]any) []byte {
 	t.Helper()
 	sum := sha256.Sum256(data)
 	wire := map[string]any{
@@ -66,8 +66,8 @@ func makeSig(t *testing.T, id didkey.Identity, name string, data []byte, signedA
 		"file":     map[string]any{"name": name, "size": float64(len(data)), "sha256": hex.EncodeToString(sum[:])},
 		"signedAt": sign.FormatTime(signedAt),
 	}
-	if del != nil {
-		wire["delegation"] = del
+	if signingGrant != nil {
+		wire["grant"] = signingGrant
 	}
 	if err := sign.Wire(wire, id.PrivateKey); err != nil {
 		t.Fatal(err)

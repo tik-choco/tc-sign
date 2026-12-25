@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
@@ -176,13 +177,10 @@ func TestCLIVerifyDelegatedSigners(t *testing.T) {
 	t.Setenv("MISTSIGN_TSA_ROOTS", "")
 	root, leaf := documentIdentity(t, 33), documentIdentity(t, 34)
 	at := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, at.Add(-time.Hour), 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", at.Add(-time.Hour), at.Add(-time.Hour).Add(24*time.Hour))
 	target := filepath.Join(dir, "report.txt")
 	documentWrite(t, target, []byte("report"))
-	sig, err := sign.File(target, leaf, nil, delegation, at)
+	sig, err := sign.File(target, leaf, nil, signingGrant, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +207,7 @@ func TestCLIVerifyDelegatedSigners(t *testing.T) {
 				t.Fatal(err)
 			}
 			if result.Valid != (tc.code == 0) || (tc.code == 0 && result.Signer.Name != "サンプル") || (tc.code == 2 && result.Signer.Name != "") {
-				t.Fatalf("委任の一覧照合の結果が不正です: %s", out)
+				t.Fatalf("Grant 付きの署名の一覧照合の結果が不正です: %s", out)
 			}
 		})
 	}

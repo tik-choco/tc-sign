@@ -5,11 +5,25 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	"github.com/tik-choco/tc-sign/internal/grant"
+	"github.com/tik-choco/tc-sign/internal/stablejson"
 )
 
 var errInspectOnly = errors.New("対象ファイルを読まずに署名ファイルだけを確認します")
 
-// InspectDelegation は署名ファイルに添付された委任の内容です。
+// InspectGrant は署名ファイルに添付された Grant の内容です。形が正しくないときは Reason だけが入ります。
+type InspectGrant struct {
+	Issuer    string `json:"iss,omitempty"`
+	Use       string `json:"use,omitempty"`
+	NotBefore string `json:"nbf,omitempty"`
+	Expires   string `json:"exp,omitempty"`
+	// ValidAtSignedAt は、署名者が申告した署名日時の時点で、ファイル署名に使える Grant かどうかです(失効は調べません)。
+	ValidAtSignedAt bool   `json:"validAtSignedAt"`
+	Reason          string `json:"reason,omitempty"`
+}
+
+// InspectDelegation は署名ファイルに添付された旧形式の委任の内容です。
 type InspectDelegation struct {
 	Root string `json:"root"`
 	Iat  string `json:"iat"`
@@ -27,6 +41,7 @@ type Inspection struct {
 	SignedAt   string             `json:"signedAt,omitempty"`
 	Comment    *string            `json:"comment,omitempty"`
 	File       *InspectFile       `json:"file,omitempty"`
+	Grant      *InspectGrant      `json:"grant,omitempty"`
 	Delegation *InspectDelegation `json:"delegation,omitempty"`
 	// TimestampDigest は時刻証明の対象(署名ファイル全体の正規化 JSON の SHA-256)です。
 	TimestampDigest string   `json:"timestampDigest,omitempty"`
@@ -70,6 +85,22 @@ func Inspect(data []byte) (Inspection, error) {
 	var wire map[string]any
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return inspection, err
+	}
+	if attached, exists := wire["grant"]; exists {
+		raw, err := stablejson.Marshal(attached)
+		if err != nil {
+			return inspection, err
+		}
+		g := &InspectGrant{}
+		if info, err := grant.Parse(raw); err == nil {
+			r := resultGrant(info)
+			g.Issuer, g.Use, g.NotBefore, g.Expires = r.Issuer, r.Use, r.NotBefore, r.Expires
+		}
+		if signedTime, err := time.Parse(time.RFC3339Nano, inspection.SignedAt); err == nil {
+			_, g.Reason = grant.Verify(raw, grant.Request{At: signedTime, Holder: inspection.Signer, Use: grant.FileSign, Resource: "*"}, nil)
+			g.ValidAtSignedAt = g.Reason == ""
+		}
+		inspection.Grant = g
 	}
 	if delegation, ok := wire["delegation"].(map[string]any); ok {
 		d := &InspectDelegation{}

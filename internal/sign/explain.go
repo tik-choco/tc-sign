@@ -106,9 +106,9 @@ func explainSignerKey(result Result, zone DisplayZone) *ExplainItem {
 	if leaf == "" {
 		leaf = result.Signer.ID
 	}
-	if result.Signer.Delegated && result.Delegation != nil && result.Delegation.Valid {
-		localIat, utcIat := formatExplainTime(result.Delegation.Iat, zone)
-		localExp, utcExp := formatExplainTime(result.Delegation.Exp, zone)
+	if result.Signer.Delegated && result.Grant != nil {
+		localIat, utcIat := formatExplainTime(result.Grant.NotBefore, zone)
+		localExp, utcExp := formatExplainTime(result.Grant.Expires, zone)
 		details := []string{
 			fmt.Sprintf("署名した鍵 (leaf): %s", leaf),
 			fmt.Sprintf("認めた期間 (UTC): %s 〜 %s", utcIat, utcExp),
@@ -118,12 +118,12 @@ func explainSignerKey(result Result, zone DisplayZone) *ExplainItem {
 		}
 		return &ExplainItem{
 			Kind: "normal",
-			Text: fmt.Sprintf("署名した鍵: 署名者本人(DID %s)が、自分の代わりに署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: %s から %s まで。署名者としては本人として扱います",
+			Text: fmt.Sprintf("署名した鍵: 署名者本人(DID %s)が、自分の代わりにファイルへ署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: %s から %s まで。署名者としては本人として扱います",
 				result.Signer.Root, localIat, localExp),
 			Details: details,
 		}
 	}
-	if result.Delegation != nil {
+	if result.Grant != nil || result.Delegation != nil {
 		details := []string{
 			fmt.Sprintf("署名した鍵 (DID): %s", leaf),
 		}
@@ -132,7 +132,7 @@ func explainSignerKey(result Result, zone DisplayZone) *ExplainItem {
 		}
 		return &ExplainItem{
 			Kind:    "warn",
-			Text:    fmt.Sprintf("⚠ 本人から委任されたと書かれていますが、その委任は確認できませんでした。この署名は、署名した鍵(DID %s)だけのものとして扱います", leaf),
+			Text:    fmt.Sprintf("⚠ 本人が別の鍵に署名を任せたと書かれていますが、ファイル署名を認めたものとは確認できませんでした。本人の署名としては扱いません(署名した鍵: DID %s)", leaf),
 			Details: details,
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -84,16 +85,13 @@ func generate(outDir string) error {
 		return err
 	}
 
-	// 3. 委任付き署名 + 時刻証明 + ルート証明書 + 失効文書 + 署名者の一覧
-	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, now.Add(-24*time.Hour), 30*24*time.Hour)
-	if err != nil {
-		return err
-	}
+	// 3. Grant 付き署名 + 時刻証明 + ルート証明書 + 失効文書 + 署名者の一覧
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", now.Add(-24*time.Hour), now.Add(-24*time.Hour).Add(14*24*time.Hour))
 	delegatedBytes := []byte("委任付き納品書\n担当者エージェント発行\n")
 	if err := os.WriteFile(filepath.Join(outDir, "delegated.txt"), delegatedBytes, 0644); err != nil {
 		return err
 	}
-	delegatedSig, err := signBytes(leaf, "delegated.txt", delegatedBytes, signedAt, nil, delegation)
+	delegatedSig, err := signBytes(leaf, "delegated.txt", delegatedBytes, signedAt, nil, signingGrant)
 	if err != nil {
 		return err
 	}
@@ -142,18 +140,15 @@ func generate(outDir string) error {
 		return err
 	}
 
-	// 夏時間の開始をまたぐ委任期間と、その期間内の過去の署名日時。
+	// 夏時間の開始をまたぐ Grant の期間と、その期間内の過去の署名日時。
 	dstStart := time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)
 	dstSignedAt := time.Date(2026, time.March, 10, 15, 0, 0, 0, time.UTC)
-	dstDelegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, dstStart, 30*24*time.Hour)
-	if err != nil {
-		return err
-	}
-	dstBytes := []byte("夏時間をまたぐ委任のテスト\n")
+	dstGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", dstStart, dstStart.Add(14*24*time.Hour))
+	dstBytes := []byte("夏時間をまたぐ Grant のテスト\n")
 	if err := os.WriteFile(filepath.Join(outDir, "delegated-dst.txt"), dstBytes, 0644); err != nil {
 		return err
 	}
-	dstSig, err := signBytes(leaf, "delegated-dst.txt", dstBytes, dstSignedAt, nil, dstDelegation)
+	dstSig, err := signBytes(leaf, "delegated-dst.txt", dstBytes, dstSignedAt, nil, dstGrant)
 	if err != nil {
 		return err
 	}
@@ -247,12 +242,12 @@ func dummyIdentity(b byte) didkey.Identity {
 	}
 }
 
-func signBytes(id didkey.Identity, name string, data []byte, signedAt time.Time, comment *string, del map[string]any) ([]byte, error) {
+func signBytes(id didkey.Identity, name string, data []byte, signedAt time.Time, comment *string, signingGrant map[string]any) ([]byte, error) {
 	sum := sha256.Sum256(data)
-	return signDigest(id, name, int64(len(data)), hex.EncodeToString(sum[:]), signedAt, comment, del)
+	return signDigest(id, name, int64(len(data)), hex.EncodeToString(sum[:]), signedAt, comment, signingGrant)
 }
 
-func signDigest(id didkey.Identity, name string, size int64, digest string, signedAt time.Time, comment *string, del map[string]any) ([]byte, error) {
+func signDigest(id didkey.Identity, name string, size int64, digest string, signedAt time.Time, comment *string, signingGrant map[string]any) ([]byte, error) {
 	wire := map[string]any{
 		"type":     "tc-sign:signature",
 		"v":        float64(1),
@@ -263,8 +258,8 @@ func signDigest(id didkey.Identity, name string, size int64, digest string, sign
 	if comment != nil {
 		wire["comment"] = *comment
 	}
-	if del != nil {
-		wire["delegation"] = del
+	if signingGrant != nil {
+		wire["grant"] = signingGrant
 	}
 	if err := sign.Wire(wire, id.PrivateKey); err != nil {
 		return nil, err

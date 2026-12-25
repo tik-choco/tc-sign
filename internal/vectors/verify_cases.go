@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -33,11 +34,22 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 	delegated := base
 	delegated.Signature = f.delegated
 	delegated.Expect = f.root
+	legacy := delegated
+	legacy.Signature = f.legacy
+	legacy.AllowLegacy = true
 	leafOnly := func(r *sign.Result) bool {
-		return r.Signer.ID == f.leaf && !r.Signer.Delegated && r.Delegation != nil && !r.Delegation.Valid
+		return r.Signer.ID == f.leaf && !r.Signer.Delegated && r.Delegation != nil && r.Delegation.Legacy && !r.Delegation.Valid
+	}
+	legacyRoot := func(r *sign.Result) bool {
+		return r.Signer.ID == f.root && r.Signer.Delegated && r.Delegation != nil && r.Delegation.Legacy && r.Delegation.Valid
 	}
 	rootSigner := func(r *sign.Result) bool {
-		return r.Signer.ID == f.root && r.Signer.Delegated && r.Delegation != nil && r.Delegation.Valid
+		return r.Signer.ID == f.root && r.Signer.Delegated && r.Grant != nil && r.Grant.Valid && r.Grant.Reason == ""
+	}
+	refused := func(reason string) func(*sign.Result) bool {
+		return func(r *sign.Result) bool {
+			return r.Signer.ID == f.leaf && !r.Signer.Delegated && r.Grant != nil && !r.Grant.Valid && r.Grant.Reason == reason
+		}
 	}
 	withWire := func(in verifyInput, edit func(map[string]any), resign bool) verifyInput {
 		wire := object(in.Signature)
@@ -50,7 +62,10 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 		return in
 	}
 	withDelegation := func(d map[string]any, signedAt time.Time) verifyInput {
-		return withWire(delegated, func(w map[string]any) { w["delegation"] = d; w["signedAt"] = sign.FormatTime(signedAt) }, true)
+		return withWire(legacy, func(w map[string]any) { w["delegation"] = d; w["signedAt"] = sign.FormatTime(signedAt) }, true)
+	}
+	withGrant := func(g map[string]any, signedAt time.Time) verifyInput {
+		return withWire(delegated, func(w map[string]any) { w["grant"] = g; w["signedAt"] = sign.FormatTime(signedAt) }, true)
 	}
 	withTimestamp := func(in verifyInput, genTime time.Time) verifyInput {
 		digest := must(sign.TimestampDigest([]byte(in.Signature)))
@@ -113,10 +128,125 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 	in = base
 	in.Signature = " \n" + string(jsonBytes(object(base.Signature))) + "\r\n"
 	a("reformatted", "Whitespace and key ordering do not change the signature or timestamp digest", in, verified)
-	a("delegated-root", "Root DID confirms a valid delegated signature", delegated, verified, rootSigner)
+	a("delegated-root", "Root DID confirms a signature with a valid file-sign Grant", delegated, verified, rootSigner)
 	in = delegated
 	in.Expect = f.leaf
-	a("delegated-leaf", "Leaf DID can also confirm a delegated signature", in, verified, rootSigner)
+	a("delegated-leaf", "Leaf DID can also confirm a signature with a Grant", in, verified, rootSigner)
+	for _, c := range []struct {
+		id, desc string
+		at       time.Time
+		status   sign.ExplainStatus
+	}{
+		{"grant-start-boundary", "Signed exactly 2 minutes before nbf", f.iat.Add(-2 * time.Minute), verified},
+		{"grant-start-outside", "Signed 1 ms before the allowed skew", f.iat.Add(-2*time.Minute - time.Millisecond), invalid},
+		{"grant-last-millisecond", "Signed 1 ms before exp", f.exp.Add(-time.Millisecond), verified},
+		{"grant-expired", "Signed exactly at exp; there is no grace period", f.exp, invalid},
+	} {
+		in = withGrant(f.grant, c.at)
+		in.NowMs = f.exp.Add(time.Hour).UnixMilli()
+		check := rootSigner
+		if c.status == invalid {
+			check = refused("time")
+		}
+		a(c.id, c.desc, in, c.status, check)
+	}
+	for _, c := range []struct {
+		id, desc, reason string
+		grant            map[string]any
+	}{
+		{"grant-chat", "A Grant for chat does not make a file signature the root's", "purpose", granttest.Grant(f.rootKey, f.leaf, "chat", f.iat, f.exp)},
+		{"grant-agreement", "A Grant for agreements does not allow file signatures", "purpose", granttest.Grant(f.rootKey, f.leaf, "agreement", f.iat, f.iat.Add(24*time.Hour))},
+		{"grant-other-audience", "The Grant was issued to another key", "audience", granttest.Grant(f.rootKey, f.other, "file-sign", f.iat, f.exp)},
+		{"grant-limit", "A usage limit cannot be enforced on a file signature", "limit", granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.exp, func(g map[string]any) {
+			g["lim"] = map[string]any{"period": "total", "max_requests": 1}
+		})},
+		{"grant-verifier", "A Grant restricted to some verifiers", "verifier", granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.exp, func(g map[string]any) { g["to"] = []any{f.other} })},
+		{"grant-guest", "file-sign cannot be given to another person", "rel", granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.exp, func(g map[string]any) { g["rel"] = "guest" })},
+		{"grant-lifetime", "The Grant exceeds 14 days", "lifetime", granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.iat.Add(14*24*time.Hour+time.Millisecond))},
+		{"grant-is-delegation-v1", "A DelegationV1 in the grant field", "schema", f.delegation},
+		{"grant-forged", "The Grant names the root but is signed by the leaf", "signature", granttest.Sign(f.leafKey, "mist-grant/v1\n", clone(f.grant))},
+	} {
+		in = withGrant(c.grant, f.signedAt)
+		if c.id == "grant-agreement" {
+			in = withGrant(c.grant, f.iat.Add(time.Hour))
+		}
+		a(c.id, c.desc, in, invalid, refused(c.reason))
+		in.Expect = f.leaf
+		a(c.id+"-leaf", "An unusable Grant does not fall back to a signature by the leaf", in, invalid, refused(c.reason))
+	}
+	in = withGrant(granttest.Grant(f.rootKey, f.leaf, "file-sign", f.iat, f.exp, func(g map[string]any) { g["to"] = []any{f.other} }), f.signedAt)
+	in.Verifier = f.other
+	a("grant-named-verifier", "The verifier is one of those named by the Grant", in, verified, rootSigner)
+	in = delegated
+	in.DirectOnly = true
+	a("grant-direct-only", "DirectOnly refuses a signature with a valid Grant", in, invalid)
+	a("grant-removed", "Removing the embedded Grant breaks the outer signature", withWire(delegated, func(w map[string]any) { delete(w, "grant") }, false), invalid)
+	both := withWire(delegated, func(w map[string]any) { w["delegation"] = f.delegation }, true)
+	both.AllowLegacy = true
+	a("grant-and-delegation", "A Grant and a DelegationV1 cannot be combined", both, invalid)
+	// 状態記録(mist-state)。
+	state := func(seq int, at time.Time, edits ...func(map[string]any)) string {
+		return string(granttest.JSON(granttest.State(f.rootKey, seq, at, []string{f.leaf}, edits...)))
+	}
+	revokeLeaf := func(at time.Time) func(map[string]any) {
+		return func(s map[string]any) {
+			s["devices"] = []any{}
+			s["revoked"] = map[string]any{"devices": []any{map[string]any{"did": f.leaf, "at": at.UnixMilli()}}, "grants": []any{}}
+		}
+	}
+	noNotice := func(r *sign.Result) bool { return len(r.Notices) == 0 }
+	in = delegated
+	in.RequireState = true
+	a("state-required", "RequireState refuses a Grant without its issuer's state record", in, invalid, refused("state-unavailable"))
+	in.States = []string{state(1, f.signedAt)}
+	a("state-current", "A state record without revocations", in, verified, rootSigner, noNotice)
+	in.States = []string{state(1, f.now.Add(-24*time.Hour))}
+	a("state-24-hours", "The state record is exactly 24 hours old at the time of verification", in, verified, rootSigner, noNotice)
+	in.States = []string{state(1, f.now.Add(-24*time.Hour-time.Millisecond))}
+	a("state-stale", "RequireState refuses a state record more than 24 hours old", in, invalid, refused("state-stale"))
+	in.RequireState = false
+	a("state-stale-notice", "Without RequireState, a stale state record leaves a notice", in, verified, rootSigner, func(r *sign.Result) bool { return len(r.Notices) == 1 })
+	in.RequireState = true
+	in.States = []string{state(1, f.signedAt), state(1, f.signedAt.Add(time.Minute))}
+	a("state-conflict", "Two different records with the same number", in, invalid, refused("state-conflict"))
+	in.States = []string{state(1, f.now, func(s map[string]any) {
+		s["revoked"] = map[string]any{"devices": []any{}, "grants": []any{map[string]any{"id": f.grant["id"], "at": f.now.UnixMilli()}}}
+	})}
+	a("state-grant-revoked", "The Grant ID is revoked", in, invalid, refused("revoked"))
+	stateRevokedAt := f.signedAt.Add(10 * time.Minute)
+	in.States = []string{state(1, f.now, revokeLeaf(stateRevokedAt))}
+	a("state-revoked-no-timestamp", "Self-declared signedAt cannot prove signing before revocation", in, invalid, refused("revoked"))
+	for _, c := range []struct {
+		id      string
+		instant time.Time
+		status  sign.ExplainStatus
+	}{
+		{"state-revoked-before", stateRevokedAt.Add(-time.Millisecond), verified},
+		{"state-revoked-equal", stateRevokedAt, invalid},
+	} {
+		timed := withTimestamp(delegated, c.instant)
+		timed.States = in.States
+		a(c.id, "Compare trusted genTime with the revocation in the state record (strictly before)", timed, c.status)
+	}
+	in = legacy
+	in.States = []string{state(1, f.now, revokeLeaf(stateRevokedAt))}
+	a("state-revoked-legacy", "The state record also applies to a DelegationV1", in, invalid)
+	in = base
+	in.States = []string{string(granttest.JSON(granttest.State(f.leafKey, 1, f.signedAt, nil))), string(granttest.JSON(granttest.State(f.leafKey, 1, f.now, nil)))}
+	a("state-conflict-direct", "A direct signer whose own state records conflict", in, invalid)
+	in = base
+	in.States = []string{"{"}
+	a("state-input-error", "Invalid state record aborts verification (exit 1)", in, inputError)
+	// 旧形式の委任(DelegationV1)。
+	in = legacy
+	in.AllowLegacy = false
+	a("legacy-default", "DelegationV1 is refused by default", in, invalid, leafOnly)
+	in.Expect = f.leaf
+	a("legacy-default-leaf", "A refused DelegationV1 does not fall back to a signature by the leaf", in, invalid, leafOnly)
+	a("legacy-allowed", "The verifier explicitly allows DelegationV1; the result is marked as legacy", legacy, verified, legacyRoot, func(r *sign.Result) bool { return len(r.Notices) == 1 })
+	in = legacy
+	in.DirectOnly = true
+	a("legacy-direct-only", "DirectOnly takes precedence over AllowLegacyDelegation", in, invalid)
 	expired := withDelegation(f.delegation, f.exp.Add(5*time.Minute+time.Millisecond))
 	expired.NowMs = f.exp.Add(time.Hour).UnixMilli()
 	a("expired-root", "Expired delegation no longer confirms the root", expired, invalid, leafOnly)
@@ -157,7 +287,7 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 		in.NowMs = f.exp.Add(time.Hour).UnixMilli()
 		a(c.id, c.desc, in, c.status)
 	}
-	a("delegation-removed", "Removing embedded delegation breaks the outer signature", withWire(delegated, func(w map[string]any) { delete(w, "delegation") }, false), invalid)
+	a("delegation-removed", "Removing embedded delegation breaks the outer signature", withWire(legacy, func(w map[string]any) { delete(w, "delegation") }, false), invalid)
 	for _, c := range []struct {
 		id     string
 		offset time.Duration
@@ -203,7 +333,10 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 	a("timestamp-future-boundary", "genTime exactly now plus 5 minutes", in, verified)
 	in = withTimestamp(base, f.now.Add(5*time.Minute+time.Millisecond))
 	a("timestamp-future-outside", "genTime exceeds now plus 5 minutes", in, invalid)
-	in = withTimestamp(delegated, f.exp.Add(5*time.Minute+time.Millisecond))
+	in = withTimestamp(delegated, f.exp)
+	in.NowMs = f.exp.Add(time.Hour).UnixMilli()
+	a("timestamp-expired-grant", "Confirmed timestamp, not backdated signedAt, determines Grant validity", in, invalid, refused("time"))
+	in = withTimestamp(legacy, f.exp.Add(5*time.Minute+time.Millisecond))
 	in.NowMs = f.exp.Add(time.Hour).UnixMilli()
 	a("timestamp-expired-delegation", "Confirmed timestamp, not backdated signedAt, determines delegation validity", in, invalid, leafOnly)
 	// Real TSA integration uses the existing .tcsig and public fixture bytes.
@@ -303,6 +436,7 @@ func (f *fixtures) verifyCases() []testCase[verifyInput, verifyOutput] {
 	a("name-without-signers", "A requested name requires a signer list", in, inputError)
 	in = trusted
 	in.Signers = list("root,valid-after="+sign.FormatTime(f.signedAt.Add(time.Minute)), f.root)
-	a("signers-timestamp", "Allowed signers period is checked using trusted genTime", in, verified, func(r *sign.Result) bool { return len(r.Notices) == 0 })
+	in.States = []string{state(1, f.signedAt)}
+	a("signers-timestamp", "Allowed signers period is checked using trusted genTime", in, verified, noNotice)
 	return cases
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
@@ -78,6 +79,12 @@ func verify(in Input, readSignature func() ([]byte, error), initialName string) 
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	var states grant.States
+	for i, data := range opts.States {
+		if _, _, err := states.Add(data, now); err != nil {
+			return result, fmt.Errorf("状態記録 %d: %w", i+1, err)
+		}
 	}
 	invalid := func(message string) (Result, error) {
 		result.Errors = append(result.Errors, message)
@@ -214,32 +221,82 @@ func verify(in Input, readSignature func() ([]byte, error), initialName string) 
 		return invalid("確認済みの時刻証明が必要です")
 	}
 
-	// 手順 7: 委任の検証は判定時刻 t を使う
-	var delegationRoot string
-	if delegation, exists := wire["delegation"]; exists {
-		result.Delegation = &verificationDelegation{}
+	// 手順 7: 本人の端末による署名かを、判定時刻 t で調べる。
+	timeProven := result.Time.Timestamp.Status == timestamp.StatusVerified
+	claimedRoot, refusal := "", ""
+	attached, hasGrant := wire["grant"]
+	delegation, hasDelegation := wire["delegation"]
+	if hasGrant {
+		result.Grant = &ResultGrant{}
+		raw, err := stablejson.Marshal(attached)
+		if err != nil {
+			return result, err
+		}
+		if info, err := grant.Parse(raw); err == nil {
+			claimedRoot = info.Issuer
+			result.Grant = resultGrant(info)
+		}
+		_, reason := grant.Verify(raw, grant.Request{At: judgeTime, TimeProven: timeProven, Holder: leaf, Verifier: opts.Verifier, Use: grant.FileSign, Resource: "*"}, &states)
+		unchecked := states.CheckRecent(claimedRoot, now)
+		if reason == "" && opts.RequireState {
+			reason = unchecked
+		}
+		if reason == "" {
+			result.Grant.Valid = true
+			result.Signer = verificationSigner{ID: claimedRoot, Root: claimedRoot, Leaf: leaf, Delegated: true}
+			if unchecked != "" {
+				result.Notices = append(result.Notices, "発行者の状態記録がないか、24 時間より古いため、最新の失効は確認していません(--state で指定できます)")
+			}
+		} else {
+			result.Grant.Reason = reason
+			refusal = grantRefusal(reason)
+		}
+	}
+	if hasDelegation {
+		result.Delegation = &verificationDelegation{Legacy: true}
 		if object, ok := delegation.(map[string]any); ok {
-			delegationRoot, _ = object["root"].(string)
+			if !hasGrant {
+				claimedRoot, _ = object["root"].(string)
+			}
 			result.Delegation.Iat, _ = object["iat"].(string)
 			result.Delegation.Exp, _ = object["exp"].(string)
+		}
+		switch {
+		case hasGrant:
+			refusal = "添付された Grant では、本人のファイル署名と認められません: 旧形式の委任が同時に添付されています"
+			result.Grant.Valid = false
+			result.Signer = verificationSigner{ID: leaf, Leaf: leaf}
+		case !opts.AllowLegacyDelegation:
+			refusal = "旧形式の委任(用途の指定なし)による署名は認めません。過去に署名したファイルを確かめるときだけ --allow-legacy-delegation を指定してください"
+		default:
+			result.Notices = append(result.Notices, "旧形式の委任(用途の指定なし)が付いた署名です。Grant で確かめたものではありません")
 			if VerifyDelegation(delegation, judgeTime, leaf) == nil {
 				result.Delegation.Valid = true
-				result.Signer = verificationSigner{ID: delegationRoot, Root: delegationRoot, Leaf: leaf, Delegated: true}
+				result.Signer = verificationSigner{ID: claimedRoot, Root: claimedRoot, Leaf: leaf, Delegated: true}
+			}
+			if reason := states.Stopped(claimedRoot, leaf, judgeTime, timeProven); reason != "" {
+				refusal = stoppedRefusal(reason)
 			}
 		}
 	}
-	// 手順 8: 委任が無効でも署名ファイルに記載された root の失効を適用する。
-	applyRevocations(&result, revocations, delegationRoot, leaf, judgeTime)
+	if reason := states.Stopped(leaf, "", judgeTime, timeProven); reason != "" && !hasGrant && !hasDelegation {
+		refusal = stoppedRefusal(reason)
+	}
+	// 手順 8: 添付が無効でも、署名ファイルに記載された root の失効を適用する。
+	applyRevocations(&result, revocations, claimedRoot, leaf, judgeTime)
 	if result.Revocation != nil && !result.Revocation.BeforeRevocation {
-		if result.Time.Timestamp.Status != timestamp.StatusVerified {
+		if !timeProven {
 			return invalid("確認済みの時刻証明がなく、失効前の署名であることを確認できません")
 		}
 		return invalid("時刻証明の時刻が失効時刻以降です")
 	}
 
-	// 委任を認めない指定。委任が無効でも leaf の直接署名には格下げしない(合意の DirectOnly と同じ)。
-	if opts.DirectOnly && result.Delegation != nil {
+	// 本人の鍵だけを認める指定。添付が無効でも、署名した鍵の直接署名には格下げしない(合意の DirectOnly と同じ)。
+	if opts.DirectOnly && (hasGrant || hasDelegation) {
 		return invalid("委任による署名は認めない設定です")
+	}
+	if refusal != "" {
+		return invalid(refusal)
 	}
 
 	// 手順 9: --expect

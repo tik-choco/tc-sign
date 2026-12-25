@@ -100,11 +100,11 @@ func TestExplainTable(t *testing.T) {
 		},
 		{
 			name:     "有効",
-			wantText: "署名した鍵: 署名者本人(DID " + rootDID + ")が、自分の代わりに署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: 2026年11月1日 9:00(UTC+09:00、Asia/Tokyo) から 2026年12月31日 9:00(UTC+09:00、Asia/Tokyo) まで。署名者としては本人として扱います",
+			wantText: "署名した鍵: 署名者本人(DID " + rootDID + ")が、自分の代わりにファイルへ署名することを認めた別の鍵です(自動処理用の鍵など)。認めた期間: 2026年11月1日 9:00(UTC+09:00、Asia/Tokyo) から 2026年12月31日 9:00(UTC+09:00、Asia/Tokyo) まで。署名者としては本人として扱います",
 		},
 		{
 			name:     "無効",
-			wantText: "⚠ 本人から委任されたと書かれていますが、その委任は確認できませんでした。この署名は、署名した鍵(DID " + leafDID + ")だけのものとして扱います",
+			wantText: "⚠ 本人が別の鍵に署名を任せたと書かれていますが、ファイル署名を認めたものとは確認できませんでした。本人の署名としては扱いません(署名した鍵: DID " + leafDID + ")",
 		},
 	}
 
@@ -131,7 +131,7 @@ func TestExplainTable(t *testing.T) {
 	}
 
 	var table strings.Builder
-	table.WriteString("\n| 総合結果 | 時刻証明 | 委任 | 失効 | 最初の文 | 署名した鍵 | 時刻 | 失効 |\n")
+	table.WriteString("\n| 総合結果 | 時刻証明 | Grant | 失効 | 最初の文 | 署名した鍵 | 時刻 | 失効 |\n")
 	table.WriteString("|---|---|---|---|---|---|---|---|\n")
 
 	tested := 0
@@ -153,12 +153,16 @@ func TestExplainTable(t *testing.T) {
 			for _, del := range delKinds {
 				for _, rev := range revKinds {
 					// 到達不可能な組み合わせを除外する:
-					// - 失効前と確認は時刻証明が確認済みかつ委任ありのときのみ成立する
+					// - 失効前と確認は時刻証明が確認済みかつ Grant ありのときのみ成立する
 					if rev.name == "失効前と確認" && (ts.status != timestamp.StatusVerified || del.name == "なし") {
 						continue
 					}
-					// - 失効後は委任ありかつ総合結果が無効のときのみ成立する
+					// - 失効後は Grant ありかつ総合結果が無効のときのみ成立する
 					if rev.name == "失効後" && (del.name == "なし" || ov.status != ExplainInvalid) {
+						continue
+					}
+					// - 無効な Grant が付いた署名は、総合結果も必ず無効になる
+					if del.name == "無効" && ov.status != ExplainInvalid {
 						continue
 					}
 					// 確認済み(照合欄)は代表的な組み合わせで確認し、表の重複を抑える
@@ -200,9 +204,9 @@ func TestExplainTable(t *testing.T) {
 						res.Signer.ID = rootDID
 						res.Signer.Root = rootDID
 						res.Signer.Delegated = true
-						res.Delegation = &verificationDelegation{Valid: true, Iat: delIat, Exp: delExp}
+						res.Grant = &ResultGrant{Valid: true, NotBefore: delIat, Expires: delExp}
 					case "無効":
-						res.Delegation = &verificationDelegation{Valid: false, Iat: delIat, Exp: delExp}
+						res.Grant = &ResultGrant{Reason: "purpose", NotBefore: delIat, Expires: delExp}
 					}
 
 					switch rev.name {
@@ -214,7 +218,7 @@ func TestExplainTable(t *testing.T) {
 						res.RevocationNotices = []ResultRevocationNotice{{Issuer: otherDID, RevokedAt: revAt}}
 					}
 
-					caseName := fmt.Sprintf("%s/時刻:%s/委任:%s/失効:%s", ov.name, ts.name, del.name, rev.name)
+					caseName := fmt.Sprintf("%s/時刻:%s/Grant:%s/失効:%s", ov.name, ts.name, del.name, rev.name)
 					t.Run(caseName, func(t *testing.T) {
 						exp := Explain(res, nil, tokyo)
 						if exp.Status != ov.status || exp.Mark != ov.mark || exp.Headline != ov.wantHeadline || exp.Detail != ov.wantDetail {
@@ -336,10 +340,10 @@ func TestExplainDaylightSavingTime(t *testing.T) {
 		Valid:    true,
 		SignedAt: "2026-03-10T15:00:00Z",
 		Signer:   verificationSigner{ID: "root", Root: "root", Leaf: "leaf", Delegated: true},
-		Delegation: &verificationDelegation{
-			Valid: true,
-			Iat:   "2026-03-01T12:00:00Z",
-			Exp:   "2026-03-31T12:00:00Z",
+		Grant: &ResultGrant{
+			Valid:     true,
+			NotBefore: "2026-03-01T12:00:00Z",
+			Expires:   "2026-03-31T12:00:00Z",
 		},
 		Time: ResultTime{
 			Timestamp: ResultTimestamp{
@@ -356,7 +360,7 @@ func TestExplainDaylightSavingTime(t *testing.T) {
 	}
 	exp := Explain(result, nil, LocationZone(loc))
 	if exp.SignerKey == nil || exp.Time == nil || len(exp.Revocation) != 1 {
-		t.Fatalf("委任・時刻・失効の詳細がそろっていません: %+v", exp)
+		t.Fatalf("Grant・時刻・失効の詳細がそろっていません: %+v", exp)
 	}
 	for _, tc := range []struct {
 		name string
@@ -364,7 +368,7 @@ func TestExplainDaylightSavingTime(t *testing.T) {
 		want string
 	}{
 		{
-			name: "委任の期間",
+			name: "Grant の期間",
 			got:  exp.SignerKey.Text,
 			want: "2026年3月1日 7:00(UTC-05:00、America/New_York) から 2026年3月31日 8:00(UTC-04:00、America/New_York) まで",
 		},

@@ -37,7 +37,15 @@ type TimeReport struct {
 	RejectedTokens []string `json:"rejectedTokens"`
 }
 
-// DelegationReport は委任の判定です。Valid は判定時刻 t が決まらないときは省略されます。
+// GrantReport は Grant の判定です。Valid は判定時刻 t が決まらないときは省略されます。
+// Reason は認めなかった理由のコード(purpose、time、state-unavailable など)です。
+type GrantReport struct {
+	Valid  *bool  `json:"valid,omitempty"`
+	Issuer string `json:"iss"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// DelegationReport は旧形式の委任の判定です。票には数えません。Valid は判定時刻 t が決まらないときは省略されます。
 type DelegationReport struct {
 	Valid *bool  `json:"valid,omitempty"`
 	Root  string `json:"root"`
@@ -79,6 +87,8 @@ type DecisionResult struct {
 	Eligible bool `json:"eligible"`
 
 	Time TimeReport `json:"time"`
+
+	Grant *GrantReport `json:"grant,omitempty"`
 
 	Delegation *DelegationReport `json:"delegation,omitempty"`
 

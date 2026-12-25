@@ -1,6 +1,7 @@
 package keystore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,28 +28,35 @@ func TestExternalDocumentsRejectInvalidCharacters(t *testing.T) {
 		if _, err := Import(changed, nil); err == nil {
 			t.Fatal("不正な鍵文書を受理")
 		}
-		documentWrite(t, filepath.Join(dir, "delegation.json"), changed)
-		if _, err := LoadDelegation(dir); err == nil {
-			t.Fatal("不正な委任を受理")
+		documentWrite(t, filepath.Join(dir, "grant-file-sign.json"), changed)
+		if _, err := LoadGrant(dir, "file-sign"); err == nil {
+			t.Fatal("不正な Grant を受理")
 		}
 	}
 }
 
-func TestSaveDelegationDropsUnknownFields(t *testing.T) {
+// 用途ごとに別のファイルへ保存し、Unlink は旧形式の委任もまとめて外す。
+func TestGrantFilesAndUnlink(t *testing.T) {
 	dir := t.TempDir()
-	nested := any("x")
-	for i := 0; i < 9000; i++ {
-		nested = []any{nested}
+	if _, err := LoadGrant(dir, "file-sign"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Grant がないときのエラー: %v", err)
 	}
-	d := map[string]any{"v": float64(1), "root": "r", "leaf": "l", "iat": "i", "exp": "e", "sig": "s", "extra": nested}
-	if err := SaveDelegation(dir, d); err != nil {
+	for _, use := range []string{"file-sign", "agreement"} {
+		if err := SaveGrant(dir, use, map[string]any{"use": use}); err != nil {
+			t.Fatal(err)
+		}
+		if g, err := LoadGrant(dir, use); err != nil || g["use"] != use {
+			t.Fatalf("保存した Grant を読めません: %v, %v", g, err)
+		}
+	}
+	documentWrite(t, filepath.Join(dir, "delegation.json"), []byte("{}"))
+	if legacy, err := HasLegacyDelegation(dir); err != nil || !legacy {
+		t.Fatalf("旧形式の委任に気付けません: %v, %v", legacy, err)
+	}
+	if err := Unlink(dir); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := LoadDelegation(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(saved) != 6 || saved["extra"] != nil {
-		t.Fatalf("未知のフィールドを保存: %v", saved)
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("外した後のファイル: %v, %v", entries, err)
 	}
 }

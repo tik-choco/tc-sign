@@ -1,0 +1,1598 @@
+{
+  "version": 1,
+  "category": "file-sign",
+  "seedDerivation": "Ed25519 seed = SHA-256(UTF-8(seedLabel)); test keys only",
+  "cases": [
+    {
+      "id": "direct",
+      "description": "direct",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "grant",
+      "description": "grant",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-expect-leaf",
+      "description": "grant expect leaf",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-with-state",
+      "description": "grant with state",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-state-24-hours-old",
+      "description": "grant state 24 hours old",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796256000000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-state-older-than-24-hours",
+      "description": "grant state older than 24 hours",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796256000001,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-require-state",
+      "description": "grant require state",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ],
+        "requireState": true
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-require-state-missing",
+      "description": "grant require state missing",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "requireState": true
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "state-unavailable",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-require-state-stale",
+      "description": "grant require state stale",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796256000001,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ],
+        "requireState": true
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "state-stale",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "direct-needs-no-state",
+      "description": "direct needs no state",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "requireState": true
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "grant-direct-only",
+      "description": "grant direct only",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "directOnly": true
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "delegation-not-allowed"
+        ],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "chat-grant-expect-root",
+      "description": "chat grant expect root",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"post\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796256000000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"kB2NmIBiuQKBjlgdIXwIryttBcRH3bQHWDvmIsecpLxu1B6DzP2u_CHbk-tQe9RcrXa8L4KnHKrrn3ixNtutDQ\",\n    \"t\": \"mist-grant\",\n    \"use\": \"chat\",\n    \"v\": 1\n  },\n  \"signature\": \"O_OWHIQUmDTONovlmnLL2EPnehaHYizgHiyvOY4hieOehX3bjrLybp3peJxk7xDrNjXLipmIBPCMCVwn2m6iBg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "purpose",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "chat",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-03T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "legacy-delegation-expect-root",
+      "description": "legacy delegation expect root",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"signature\": \"tB41VLk8O1nlKmEXdEYjuHM1S_UkEK0nxt4O5lb-wO4wZY8883fnFQhnzowxSvo_NrJqoLkkjfNL7dPKr-twBQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "legacy-delegation-not-allowed"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": false,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "chat-grant-expect-leaf",
+      "description": "chat grant expect leaf",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"post\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796256000000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"kB2NmIBiuQKBjlgdIXwIryttBcRH3bQHWDvmIsecpLxu1B6DzP2u_CHbk-tQe9RcrXa8L4KnHKrrn3ixNtutDQ\",\n    \"t\": \"mist-grant\",\n    \"use\": \"chat\",\n    \"v\": 1\n  },\n  \"signature\": \"O_OWHIQUmDTONovlmnLL2EPnehaHYizgHiyvOY4hieOehX3bjrLybp3peJxk7xDrNjXLipmIBPCMCVwn2m6iBg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "purpose",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "chat",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-03T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "legacy-delegation-expect-leaf",
+      "description": "legacy delegation expect leaf",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"signature\": \"tB41VLk8O1nlKmEXdEYjuHM1S_UkEK0nxt4O5lb-wO4wZY8883fnFQhnzowxSvo_NrJqoLkkjfNL7dPKr-twBQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "legacy-delegation-not-allowed"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": false,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "agreement-grant",
+      "description": "agreement grant",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"accept\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796256000000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"Yq4vudjnjEGqARxExB-_MuMHZx34NVkrqPlkiXGkGR_odf45DqNNaUhsL43tLOH1z0GMOmGNyarMhTsxCiyxCA\",\n    \"t\": \"mist-grant\",\n    \"use\": \"agreement\",\n    \"v\": 1\n  },\n  \"signature\": \"meXBHgiMvd65GGPFqCT4BunB4GpMgv1eWvu3EtfQAm51AJ3xvg1XSiRzqY1lty93Q1ONcFDFNYn32KaOPu8uDw\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "purpose",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "agreement",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-03T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-other-holder",
+      "description": "grant other holder",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"FGfNuMes6mFQ1OW3EZOps1PasHNChWczAXoawDEygR7bbTWDZ0-MwIkDwR9HpREX2MaDWT_pyyHHkx84AwCNCQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr",
+          "leaf": "did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "audience",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-start-skew",
+      "description": "grant start skew",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"16Y8uvkRxUdoF6UCUNhAOhZI2cvgJgwbAB26jm2huXoLf1s9Z_SbvKn7oH8ValqvU8jSWu69G7I_WaUNNSrjDQ\",\n  \"signedAt\": \"2026-12-01T23:58:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-before-start-skew",
+      "description": "grant before start skew",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"rQdO5oGLC9iGb1SvBYAIrDbLTHxFnsMDz-8zRfb-O7afwgy1Vw_OjgXR4ZUJEgMpbtllha1AOQEEi7FPjuF3BQ\",\n  \"signedAt\": \"2026-12-01T23:57:59.999Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "time",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-last-millisecond",
+      "description": "grant last millisecond",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796169601000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"06CH8w69gA4C46bzRodSfD2t0WmSeUfZB_elM-PWKkCNPdNwDWzHkSkI9qlJSNcNDkyw8NQjpqPS8GPgy5T_Bw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"zStpS8b9J_XHJkVTNrsvuMc53tiRLuCistIW0eWNgjqzPkB7Jaf02V5XA9ApJe9v3g2fFOQYKQVsQDMtvxmPDA\",\n  \"signedAt\": \"2026-12-02T00:00:00.999Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-02T00:00:01.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-expired",
+      "description": "grant expired",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796169601000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"06CH8w69gA4C46bzRodSfD2t0WmSeUfZB_elM-PWKkCNPdNwDWzHkSkI9qlJSNcNDkyw8NQjpqPS8GPgy5T_Bw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"sPDViIgE_ASbK2Wah73wWdDIZq8I_xC95LZaEnEinSL7NW94evjuKdNa_2iSVTJbN7A1-h7adpgjE3mO8sF_DQ\",\n  \"signedAt\": \"2026-12-02T00:00:01.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "time",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-02T00:00:01.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-over-14-days",
+      "description": "grant over 14 days",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1797379200001,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"_i-uOZzCbCSiF007ntwYRU0E8s3LQpDdVLknhXmqQXWJUgIahhRv61MtuKLq4ib6n_B8G79NzVP1FCaL7-vrCQ\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"n4u7_5lKjIhXfS2RhnFyK5JUvIFPRhVZH8nI5s3Q6tZcR_BVrwsl3lFVkzYVFTrM17oiE8vA0t9RgnrEKnyGBw\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "lifetime"
+        }
+      }
+    },
+    {
+      "id": "grant-tampered",
+      "description": "grant tampered",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400001,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"ILLxJaHynqcmwToGZnbXCB5FO3_fal35wQH71UCgPfHsjFYNMYrIzpE1StWxVYlMK_fcu_-CB0sTZUbonshpDw\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "signature",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.001Z"
+        }
+      }
+    },
+    {
+      "id": "grant-unknown-field",
+      "description": "grant unknown field",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"note\": \"x\",\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"guMTSEXq38xjYanbje72ezoIWiOeMHFwvz91ZrBZ6zgMFxGIdjQ6sbgY8EDD438_grllfwAImHNGMdGjJHSgAg\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"neA0lMiqpcUazFPJM-qrn9beUG31n5snPPkcnYF5hTw4s6RqSpaPRH4gwzNyNCf4Oa4QxAmu1vD_YnWOX_sMAQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "schema"
+        }
+      }
+    },
+    {
+      "id": "grant-with-usage-limit",
+      "description": "grant with usage limit",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"lim\": {\n      \"max_requests\": 1,\n      \"period\": \"day\"\n    },\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"qv3MqlZa6lY5mz0cjWfWM6vJaxUV3mDFT7KPlP-IcZbeqoOThtMUDV89QFXLvDyx_8d8xYJ3tCUsPzvi5nxcCw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"W2w6s2QDSNKfpQGfev-m4DjUyd7790od3f2N_ian18--Cg9oSklMn6IXJdatIRO9RsgTuEEOK-09x1eHVsyFCQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "limit",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-guest",
+      "description": "grant guest",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"guest\",\n    \"res\": \"*\",\n    \"sig\": \"67KojHjbLpi2YLUhaA3RttMkmi212kFYbJaVEEw-yv21K1YUDa_JHgTCSTmvSIyMLAVm6Aj8TjxwtNF2e_lzDA\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"tBR77rM6_FQk5mCamU8arwJz5me-FxuTGynJX3_l8tIQWEbmzu_5RPCME2yup-ZFnZ0rH-OlWZi8_XqfF_bUBA\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "rel"
+        }
+      }
+    },
+    {
+      "id": "grant-from-device",
+      "description": "grant from device",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"nbf\": 1796169600000,\n    \"par\": {\n      \"act\": [\n        \"sign\"\n      ],\n      \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n      \"exp\": 1796774400000,\n      \"id\": \"10101010101010101010101010101010\",\n      \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n      \"nbf\": 1796169600000,\n      \"par\": null,\n      \"rel\": \"device\",\n      \"res\": \"*\",\n      \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n      \"t\": \"mist-grant\",\n      \"use\": \"file-sign\",\n      \"v\": 1\n    },\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"14X2xuXY-1UoSx_CHhXeGG8x8Dg_qx4Q9AbQO2CM_j9TQAjHfHZzHIN0dKyUeZ00LxGZsnjowDnRHuKoboZbDA\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"_rjDRVwphGVVxHPvwzxxfwCtf9nTPeijwBh9qt3zqIcOoHRhWcp1FvrfpAyUCZg4K4Xq2gms6lJ0UZTrj5BOBw\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr",
+          "leaf": "did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "rel"
+        }
+      }
+    },
+    {
+      "id": "grant-over-8192-bytes",
+      "description": "grant over 8192 bytes",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"note\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"rpllSvFQmaAbMUmCVmZ-Kf5J3IPNtnLNAaOfvx9olXK1AGIvl9lCdywXcyL5LI9r2jjVJ3o_NHX53UnhaxkLBw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"_3gthATXHCmIus8nZef3TYHTLhmzZve62KJSsZ8SyX7peA9glYyn_Xm8j8yYO7xxTxiIPkoyEI4Zt96JVJ-NDA\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "size"
+        }
+      }
+    },
+    {
+      "id": "grant-other-verifier",
+      "description": "grant other verifier",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"rsXkLJo0RcxINDy3Hx18eu_KSmMYD0SQnq49QqwzcQRHOrudzbFFfzKqfSZUzhlaacVvGNkd2uJHhETU6SpQAA\",\n    \"t\": \"mist-grant\",\n    \"to\": [\n      \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\"\n    ],\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"8o8ITUe-4I2Eh4pHEcgIfYTYHxu2HQ2FpwaQaPlf4cqu7bpeJ11S1ORSXvim81HUur7cvaIZdSyMwxXXca0TAQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "verifier",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-named-verifier",
+      "description": "grant named verifier",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"rsXkLJo0RcxINDy3Hx18eu_KSmMYD0SQnq49QqwzcQRHOrudzbFFfzKqfSZUzhlaacVvGNkd2uJHhETU6SpQAA\",\n    \"t\": \"mist-grant\",\n    \"to\": [\n      \"did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT\"\n    ],\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"8o8ITUe-4I2Eh4pHEcgIfYTYHxu2HQ2FpwaQaPlf4cqu7bpeJ11S1ORSXvim81HUur7cvaIZdSyMwxXXca0TAQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "verifier": "did:key:z6MkomQfNpdiDe4CJNDKZ5aHqbexP4rqtb2TzohYkxkAzsXT"
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-and-delegation",
+      "description": "grant and delegation",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"4A0wGVC4uciOj_Jo9sU5Vsjh-ldThCwa9wlXJk2BSIdm32kj30fl3sCf-by31WSMdA-FXl-XnWh_GJLyROkrDg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH"
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [
+          "revocation-unchecked"
+        ],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": false,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "legacy-allowed",
+      "description": "legacy allowed",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"signature\": \"tB41VLk8O1nlKmEXdEYjuHM1S_UkEK0nxt4O5lb-wO4wZY8883fnFQhnzowxSvo_NrJqoLkkjfNL7dPKr-twBQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "allowLegacyDelegation": true
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [
+          "legacy-delegation"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": true,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "legacy-allowed-direct-only",
+      "description": "legacy allowed direct only",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"signature\": \"tB41VLk8O1nlKmEXdEYjuHM1S_UkEK0nxt4O5lb-wO4wZY8883fnFQhnzowxSvo_NrJqoLkkjfNL7dPKr-twBQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "allowLegacyDelegation": true,
+        "directOnly": true
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "delegation-not-allowed"
+        ],
+        "notices": [
+          "legacy-delegation"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": true,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "chat-grant-with-legacy-allowed",
+      "description": "chat grant with legacy allowed",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"post\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796256000000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"kB2NmIBiuQKBjlgdIXwIryttBcRH3bQHWDvmIsecpLxu1B6DzP2u_CHbk-tQe9RcrXa8L4KnHKrrn3ixNtutDQ\",\n    \"t\": \"mist-grant\",\n    \"use\": \"chat\",\n    \"v\": 1\n  },\n  \"signature\": \"O_OWHIQUmDTONovlmnLL2EPnehaHYizgHiyvOY4hieOehX3bjrLybp3peJxk7xDrNjXLipmIBPCMCVwn2m6iBg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "allowLegacyDelegation": true
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "purpose",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "chat",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-03T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-device-revoked",
+      "description": "grant device revoked",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":2,\"ts\":1796169660000,\"prev\":\"5b8708daf4d6db7065ce697b7f37eb052718a381eed2ef36b4040ce29d886a6f\",\"next\":null,\"pred\":null,\"devices\":[],\"revoked\":{\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"at\":1796169630000}],\"grants\":[]},\"sig\":\"ICqMwc67t7NBhE1HN4engH7ok5-T26Cv0mxNYzGQm1urBd6bq2UwyQNMnznaVhdqesBzafWThnfhrmDnSopoBQ\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "revoked",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-id-revoked",
+      "description": "grant id revoked",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169660000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[{\"id\":\"10101010101010101010101010101010\",\"at\":1796169630000}]},\"sig\":\"DwnCQLn8rUV3gYLNydUdLdNUjTGTTkxMtWh2jLtDNhr2i2ABBrmBM_QRCLk5KY9J56POnUFuLXj6bNT5_XDJAQ\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "revoked",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-device-revoked-in-older-record",
+      "description": "grant device revoked in older record",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169660000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[{\"id\":\"10101010101010101010101010101010\",\"at\":1796169630000}]},\"sig\":\"DwnCQLn8rUV3gYLNydUdLdNUjTGTTkxMtWh2jLtDNhr2i2ABBrmBM_QRCLk5KY9J56POnUFuLXj6bNT5_XDJAQ\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "revoked",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-proven-before-revocation",
+      "description": "grant proven before revocation",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":2,\"ts\":1796169660000,\"prev\":\"5b8708daf4d6db7065ce697b7f37eb052718a381eed2ef36b4040ce29d886a6f\",\"next\":null,\"pred\":null,\"devices\":[],\"revoked\":{\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"at\":1796169630000}],\"grants\":[]},\"sig\":\"ICqMwc67t7NBhE1HN4engH7ok5-T26Cv0mxNYzGQm1urBd6bq2UwyQNMnznaVhdqesBzafWThnfhrmDnSopoBQ\"}"
+        ],
+        "timestampBase64": "MIIEswYJKoZIhvcNAQcCoIIEpDCCBKACAQMxDzANBglghkgBZQMEAgEFADBzBgsqhkiG9w0BCRABBKBkBGIwYAIBAQYHKgMEBQYHCDAxMA0GCWCGSAFlAwQCAQUABCBJBOOVzB+47bVdlvUuq6qZ6FW04TpiwJMQWHOpeS3F6QICA+kYEzIwMjYxMjAyMDAwMDI5Ljk5OVowBoABe4EBLaCCAvIwggF/MIIBJKADAgECAgEDMAoGCCqGSM49BAMCMCMxITAfBgNVBAMTGFZlY3RvciBUZXN0IEludGVybWVkaWF0ZTAeFw0yMDAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMBoxGDAWBgNVBAMTD1ZlY3RvciBUZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAW6UjCuuH+vV/WTUGLfiiN0fzDgKZMMZnOmsXLutVRByin4n5M3fNFC3Z9Fri3TO5ptWMC4eYuwi6Vf3rwM1qKjUjBQMA4GA1UdDwEB/wQEAwIHgDAMBgNVHRMBAf8EAjAAMAoGA1UdDgQDBAEDMAwGA1UdIwQFMAOAAQIwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwgwCgYIKoZIzj0EAwIDSQAwRgIhANYAD3B6q//SvsCU6e3Jxx74PoERwgtVwOAC5faGcxZjAiEAmUyyZxHPtqAFThbXWlGhT4TyttwuNUCSXhWzLK50dnowggFrMIIBEKADAgECAgECMAoGCCqGSM49BAMCMBsxGTAXBgNVBAMTEFZlY3RvciBUZXN0IFJvb3QwHhcNMjAwMTAxMDAwMDAwWhcNMzUwMTAxMDAwMDAwWjAjMSEwHwYDVQQDExhWZWN0b3IgVGVzdCBJbnRlcm1lZGlhdGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ5GUVmDn8Bp8J4zmkyZXA4n4X3Kqu5OFuvbLXEj+l3u9/RJyWFicESF0UUks66oQvqg58aQ6Z9MbGvneJ7Pwqxoz0wOzAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAKBgNVHQ4EAwQBAjAMBgNVHSMEBTADgAEBMAoGCCqGSM49BAMCA0kAMEYCIQCGgtGPrF9om2AFYuDbnuJWBwpyjZmIEhcVQCy71+mI1AIhAK6xiegCRbHw5WKtyyCO6jtgQFXFqDoYm2QJmx5FJ98QMYIBHTCCARkCAQEwKDAjMSEwHwYDVQQDExhWZWN0b3IgVGVzdCBJbnRlcm1lZGlhdGUCAQMwDQYJYIZIAWUDBAIBBQCggYYwGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMC8GCSqGSIb3DQEJBDEiBCAEe2U6AOs2p72kO/QS7pt14duhHJnGKQnQiWNe7l7PtTA3BgsqhkiG9w0BCRACLzEoMCYwJDAiBCBdWr9E67X5puvm55t5DiMKj9eJbHGR0kR7L1UyiR2d+TAKBggqhkjOPQQDAgRGMEQCIC1zNBn2ADk+vpSn/SM7lrfQWeMXrUO1cMFi5enq/erFAiBUNZ3MJDUAGKuzUaobdJwgrdZFbNpOjy2593CAGlHBKA==",
+        "rootsBase64": [
+          "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJVekNCK3FBREFnRUNBZ0VCTUFvR0NDcUdTTTQ5QkFNQ01Cc3hHVEFYQmdOVkJBTVRFRlpsWTNSdmNpQlUKWlhOMElGSnZiM1F3SGhjTk1qQXdNVEF4TURBd01EQXdXaGNOTXpVd01UQXhNREF3TURBd1dqQWJNUmt3RndZRApWUVFERXhCV1pXTjBiM0lnVkdWemRDQlNiMjkwTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFCkg1ZGh2S0ZMQk82Z2haaFhkQmx5alZKN3pYNFN1T2FwbDB4ZUpCMm1rRTJRQ2ZJQVZHZTZLdkdYVWh3SU9wQmEKdy8rSk10bUZRcUZOeUV5N3JXWWtsNk12TUMwd0RnWURWUjBQQVFIL0JBUURBZ0VHTUE4R0ExVWRFd0VCL3dRRgpNQU1CQWY4d0NnWURWUjBPQkFNRUFRRXdDZ1lJS29aSXpqMEVBd0lEU0FBd1JRSWhBSnlPVFdaYXhLTTFSSzZvCmttNHFhdDdFKzExQS9MT2RLbFpOd0xZUFFxT3ZBaUFkYTVXc2QzMytMSnN5dExGQmo4YzVqdjczZVpEeGEzZmEKNHFOUjhGTjdDUT09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "grant": {
+          "valid": true,
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-proven-at-revocation",
+      "description": "grant proven at revocation",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":2,\"ts\":1796169660000,\"prev\":\"5b8708daf4d6db7065ce697b7f37eb052718a381eed2ef36b4040ce29d886a6f\",\"next\":null,\"pred\":null,\"devices\":[],\"revoked\":{\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"at\":1796169630000}],\"grants\":[]},\"sig\":\"ICqMwc67t7NBhE1HN4engH7ok5-T26Cv0mxNYzGQm1urBd6bq2UwyQNMnznaVhdqesBzafWThnfhrmDnSopoBQ\"}"
+        ],
+        "timestampBase64": "MIIEsQYJKoZIhvcNAQcCoIIEojCCBJ4CAQMxDzANBglghkgBZQMEAgEFADBvBgsqhkiG9w0BCRABBKBgBF4wXAIBAQYHKgMEBQYHCDAxMA0GCWCGSAFlAwQCAQUABCBJBOOVzB+47bVdlvUuq6qZ6FW04TpiwJMQWHOpeS3F6QICA+kYDzIwMjYxMjAyMDAwMDMwWjAGgAF7gQEtoIIC8jCCAX8wggEkoAMCAQICAQMwCgYIKoZIzj0EAwIwIzEhMB8GA1UEAxMYVmVjdG9yIFRlc3QgSW50ZXJtZWRpYXRlMB4XDTIwMDEwMTAwMDAwMFoXDTM1MDEwMTAwMDAwMFowGjEYMBYGA1UEAxMPVmVjdG9yIFRlc3QgVFNBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBbpSMK64f69X9ZNQYt+KI3R/MOApkwxmc6axcu61VEHKKfifkzd80ULdn0WuLdM7mm1YwLh5i7CLpV/evAzWoqNSMFAwDgYDVR0PAQH/BAQDAgeAMAwGA1UdEwEB/wQCMAAwCgYDVR0OBAMEAQMwDAYDVR0jBAUwA4ABAjAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDAKBggqhkjOPQQDAgNJADBGAiEA1gAPcHqr/9K+wJTp7cnHHvg+gRHCC1XA4ALl9oZzFmMCIQCZTLJnEc+2oAVOFtdaUaFPhPK23C41QJJeFbMsrnR2ejCCAWswggEQoAMCAQICAQIwCgYIKoZIzj0EAwIwGzEZMBcGA1UEAxMQVmVjdG9yIFRlc3QgUm9vdDAeFw0yMDAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMCMxITAfBgNVBAMTGFZlY3RvciBUZXN0IEludGVybWVkaWF0ZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDkZRWYOfwGnwnjOaTJlcDifhfcqq7k4W69stcSP6Xe739EnJYWJwRIXRRSSzrqhC+qDnxpDpn0xsa+d4ns/CrGjPTA7MA4GA1UdDwEB/wQEAwIBBjAPBgNVHRMBAf8EBTADAQH/MAoGA1UdDgQDBAECMAwGA1UdIwQFMAOAAQEwCgYIKoZIzj0EAwIDSQAwRgIhAIaC0Y+sX2ibYAVi4Nue4lYHCnKNmYgSFxVALLvX6YjUAiEArrGJ6AJFsfDlYq3LII7qO2BAVcWoOhibZAmbHkUn3xAxggEfMIIBGwIBATAoMCMxITAfBgNVBAMTGFZlY3RvciBUZXN0IEludGVybWVkaWF0ZQIBAzANBglghkgBZQMEAgEFAKCBhjAaBgkqhkiG9w0BCQMxDQYLKoZIhvcNAQkQAQQwLwYJKoZIhvcNAQkEMSIEIG/3jsTqDI9GGki1oiJCmZfA0bvU6w5ExsnT53Um1uQgMDcGCyqGSIb3DQEJEAIvMSgwJjAkMCIEIF1av0Trtfmm6+bnm3kOIwqP14lscZHSRHsvVTKJHZ35MAoGCCqGSM49BAMCBEgwRgIhALpcjhEoKXJIZnLVe3pohvw/AGJlvJ7cFLE6rPnMQwtyAiEA96IxB0oMvaGQda2essfUoXTS1+zERcFCubpJzwIPJKs=",
+        "rootsBase64": [
+          "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJVekNCK3FBREFnRUNBZ0VCTUFvR0NDcUdTTTQ5QkFNQ01Cc3hHVEFYQmdOVkJBTVRFRlpsWTNSdmNpQlUKWlhOMElGSnZiM1F3SGhjTk1qQXdNVEF4TURBd01EQXdXaGNOTXpVd01UQXhNREF3TURBd1dqQWJNUmt3RndZRApWUVFERXhCV1pXTjBiM0lnVkdWemRDQlNiMjkwTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFCkg1ZGh2S0ZMQk82Z2haaFhkQmx5alZKN3pYNFN1T2FwbDB4ZUpCMm1rRTJRQ2ZJQVZHZTZLdkdYVWh3SU9wQmEKdy8rSk10bUZRcUZOeUV5N3JXWWtsNk12TUMwd0RnWURWUjBQQVFIL0JBUURBZ0VHTUE4R0ExVWRFd0VCL3dRRgpNQU1CQWY4d0NnWURWUjBPQkFNRUFRRXdDZ1lJS29aSXpqMEVBd0lEU0FBd1JRSWhBSnlPVFdaYXhLTTFSSzZvCmttNHFhdDdFKzExQS9MT2RLbFpOd0xZUFFxT3ZBaUFkYTVXc2QzMytMSnN5dExGQmo4YzVqdjczZVpEeGEzZmEKNHFOUjhGTjdDUT09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "revoked",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "legacy-device-revoked",
+      "description": "legacy device revoked",
+      "input": {
+        "signature": "{\n  \"delegation\": {\n    \"exp\": \"2026-12-10T00:00:00.000Z\",\n    \"iat\": \"2026-12-02T00:00:00.000Z\",\n    \"leaf\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"root\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"sig\": \"U4495dDkENEpIb_t0a561icfUcD9GqNRiTu4aOdi1sn4XmDi1yHKyhI5uKQTMC_e99acY7VEyXz4kQFVKkaBBQ\",\n    \"v\": 1\n  },\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"signature\": \"tB41VLk8O1nlKmEXdEYjuHM1S_UkEK0nxt4O5lb-wO4wZY8883fnFQhnzowxSvo_NrJqoLkkjfNL7dPKr-twBQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "allowLegacyDelegation": true,
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":2,\"ts\":1796169660000,\"prev\":\"5b8708daf4d6db7065ce697b7f37eb052718a381eed2ef36b4040ce29d886a6f\",\"next\":null,\"pred\":null,\"devices\":[],\"revoked\":{\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"at\":1796169630000}],\"grants\":[]},\"sig\":\"ICqMwc67t7NBhE1HN4engH7ok5-T26Cv0mxNYzGQm1urBd6bq2UwyQNMnznaVhdqesBzafWThnfhrmDnSopoBQ\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "revoked-without-timestamp"
+        ],
+        "notices": [
+          "legacy-delegation"
+        ],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "root": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": true
+        },
+        "delegation": {
+          "legacy": true,
+          "valid": true,
+          "iat": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "grant-state-conflict",
+      "description": "grant state conflict",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000},{\"did\":\"did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"BdlIr83BO6qY9wNE3D5KhRmcnlopLM9rfKEbILKJsBPhzQnB5yLh1ruyUL4FRdYTYKNaM8zphbrgDkFuTPAECw\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "state-conflict",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "direct-state-conflict",
+      "description": "direct state conflict",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000},{\"did\":\"did:key:z6Mkn8qcm1ECmbRmaDtswzMvtVaDnCyYXbF6gVG9TPUKXPKr\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"BdlIr83BO6qY9wNE3D5KhRmcnlopLM9rfKEbILKJsBPhzQnB5yLh1ruyUL4FRdYTYKNaM8zphbrgDkFuTPAECw\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "state-conflict"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "grant-root-replaced",
+      "description": "grant root replaced",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n  \"grant\": {\n    \"act\": [\n      \"sign\"\n    ],\n    \"aud\": \"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\n    \"exp\": 1796774400000,\n    \"id\": \"10101010101010101010101010101010\",\n    \"iss\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n    \"nbf\": 1796169600000,\n    \"par\": null,\n    \"rel\": \"device\",\n    \"res\": \"*\",\n    \"sig\": \"h5MbjCb5Bl3gHJ2McVP8VAD-KduXOOX0a_kunQi2fpk0yWrRgt0IuknvpFwZm5GN6J1MD1xRRVms-Ci6j_DXDw\",\n    \"t\": \"mist-grant\",\n    \"use\": \"file-sign\",\n    \"v\": 1\n  },\n  \"signature\": \"BMnvPRE_27R4MCmEncLdEoIliNwdVQWEu6RBr9sBBeG57uECcz1149ItiDpFJOpbFpMnKRAQJqZz11rtHWq9DQ\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":\"b10155ad8cdc0f432636f29d6d2dec12c62b6ae7a01354047f21c08f9be08342\",\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"lDI5C-hC-EXOQikZLgiqyjvna6hK3mdz68Dm7gS_5Q9HEq0awKh1YdLsMsonn0iarMsnuqlGBZ3LGbHTGnqVAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6Mkp7RMdsDEw6tGGMu6YM8hVNmqiku7g4cBH4Np5Bgu5ESA\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":{\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"at\":1796169630000},\"devices\":[],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"2xKrohy8Gr5kstXoaRm_1rdzILDXtf7oRuXkLaSRZl8RIsA1iUGCWcaODgX2ssWRCvDqtB9cOT6mqxmcI1WcCw\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "invalid-grant"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "leaf": "did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K",
+          "delegated": false
+        },
+        "grant": {
+          "valid": false,
+          "reason": "revoked",
+          "iss": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "use": "file-sign",
+          "nbf": "2026-12-02T00:00:00.000Z",
+          "exp": "2026-12-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "direct-root-replaced",
+      "description": "direct root replaced",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":\"b10155ad8cdc0f432636f29d6d2dec12c62b6ae7a01354047f21c08f9be08342\",\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"lDI5C-hC-EXOQikZLgiqyjvna6hK3mdz68Dm7gS_5Q9HEq0awKh1YdLsMsonn0iarMsnuqlGBZ3LGbHTGnqVAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6Mkp7RMdsDEw6tGGMu6YM8hVNmqiku7g4cBH4Np5Bgu5ESA\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":{\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"at\":1796169630000},\"devices\":[],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"2xKrohy8Gr5kstXoaRm_1rdzILDXtf7oRuXkLaSRZl8RIsA1iUGCWcaODgX2ssWRCvDqtB9cOT6mqxmcI1WcCw\"}"
+        ]
+      },
+      "expected": {
+        "status": "invalid",
+        "exitCode": 2,
+        "errors": [
+          "root-retired"
+        ],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "direct-proven-before-root-replaced",
+      "description": "direct proven before root replaced",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":\"b10155ad8cdc0f432636f29d6d2dec12c62b6ae7a01354047f21c08f9be08342\",\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"lDI5C-hC-EXOQikZLgiqyjvna6hK3mdz68Dm7gS_5Q9HEq0awKh1YdLsMsonn0iarMsnuqlGBZ3LGbHTGnqVAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6Mkp7RMdsDEw6tGGMu6YM8hVNmqiku7g4cBH4Np5Bgu5ESA\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":{\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"at\":1796169630000},\"devices\":[],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"2xKrohy8Gr5kstXoaRm_1rdzILDXtf7oRuXkLaSRZl8RIsA1iUGCWcaODgX2ssWRCvDqtB9cOT6mqxmcI1WcCw\"}"
+        ],
+        "timestampBase64": "MIIEtAYJKoZIhvcNAQcCoIIEpTCCBKECAQMxDzANBglghkgBZQMEAgEFADBzBgsqhkiG9w0BCRABBKBkBGIwYAIBAQYHKgMEBQYHCDAxMA0GCWCGSAFlAwQCAQUABCBRqk4TzUhKQOJz53L2rj4dRYdmdM+agWEvCDOVHobVIgICA+kYEzIwMjYxMjAyMDAwMDI5Ljk5OVowBoABe4EBLaCCAvIwggF/MIIBJKADAgECAgEDMAoGCCqGSM49BAMCMCMxITAfBgNVBAMTGFZlY3RvciBUZXN0IEludGVybWVkaWF0ZTAeFw0yMDAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMBoxGDAWBgNVBAMTD1ZlY3RvciBUZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAW6UjCuuH+vV/WTUGLfiiN0fzDgKZMMZnOmsXLutVRByin4n5M3fNFC3Z9Fri3TO5ptWMC4eYuwi6Vf3rwM1qKjUjBQMA4GA1UdDwEB/wQEAwIHgDAMBgNVHRMBAf8EAjAAMAoGA1UdDgQDBAEDMAwGA1UdIwQFMAOAAQIwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwgwCgYIKoZIzj0EAwIDSQAwRgIhANYAD3B6q//SvsCU6e3Jxx74PoERwgtVwOAC5faGcxZjAiEAmUyyZxHPtqAFThbXWlGhT4TyttwuNUCSXhWzLK50dnowggFrMIIBEKADAgECAgECMAoGCCqGSM49BAMCMBsxGTAXBgNVBAMTEFZlY3RvciBUZXN0IFJvb3QwHhcNMjAwMTAxMDAwMDAwWhcNMzUwMTAxMDAwMDAwWjAjMSEwHwYDVQQDExhWZWN0b3IgVGVzdCBJbnRlcm1lZGlhdGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ5GUVmDn8Bp8J4zmkyZXA4n4X3Kqu5OFuvbLXEj+l3u9/RJyWFicESF0UUks66oQvqg58aQ6Z9MbGvneJ7Pwqxoz0wOzAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAKBgNVHQ4EAwQBAjAMBgNVHSMEBTADgAEBMAoGCCqGSM49BAMCA0kAMEYCIQCGgtGPrF9om2AFYuDbnuJWBwpyjZmIEhcVQCy71+mI1AIhAK6xiegCRbHw5WKtyyCO6jtgQFXFqDoYm2QJmx5FJ98QMYIBHjCCARoCAQEwKDAjMSEwHwYDVQQDExhWZWN0b3IgVGVzdCBJbnRlcm1lZGlhdGUCAQMwDQYJYIZIAWUDBAIBBQCggYYwGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMC8GCSqGSIb3DQEJBDEiBCAADBGI2oisGyqgAYxJElBKoPBvqKrr2FB5IsXOZn6W8zA3BgsqhkiG9w0BCRACLzEoMCYwJDAiBCBdWr9E67X5puvm55t5DiMKj9eJbHGR0kR7L1UyiR2d+TAKBggqhkjOPQQDAgRHMEUCIF7iqEQfC0FU4uasHy+GdknZeFA2S2fFOMGoKNSNlPfvAiEA3z1uW5lKjPZG2bDA0tjvks36zlShr0qvPLJiG+teTOk=",
+        "rootsBase64": [
+          "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJVekNCK3FBREFnRUNBZ0VCTUFvR0NDcUdTTTQ5QkFNQ01Cc3hHVEFYQmdOVkJBTVRFRlpsWTNSdmNpQlUKWlhOMElGSnZiM1F3SGhjTk1qQXdNVEF4TURBd01EQXdXaGNOTXpVd01UQXhNREF3TURBd1dqQWJNUmt3RndZRApWUVFERXhCV1pXTjBiM0lnVkdWemRDQlNiMjkwTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFCkg1ZGh2S0ZMQk82Z2haaFhkQmx5alZKN3pYNFN1T2FwbDB4ZUpCMm1rRTJRQ2ZJQVZHZTZLdkdYVWh3SU9wQmEKdy8rSk10bUZRcUZOeUV5N3JXWWtsNk12TUMwd0RnWURWUjBQQVFIL0JBUURBZ0VHTUE4R0ExVWRFd0VCL3dRRgpNQU1CQWY4d0NnWURWUjBPQkFNRUFRRXdDZ1lJS29aSXpqMEVBd0lEU0FBd1JRSWhBSnlPVFdaYXhLTTFSSzZvCmttNHFhdDdFKzExQS9MT2RLbFpOd0xZUFFxT3ZBaUFkYTVXc2QzMytMSnN5dExGQmo4YzVqdjczZVpEeGEzZmEKNHFOUjhGTjdDUT09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "direct-unproven-successor",
+      "description": "direct unproven successor",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "expect": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}",
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6Mkp7RMdsDEw6tGGMu6YM8hVNmqiku7g4cBH4Np5Bgu5ESA\",\"seq\":1,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":{\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"at\":1796169630000},\"devices\":[],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"2xKrohy8Gr5kstXoaRm_1rdzILDXtf7oRuXkLaSRZl8RIsA1iUGCWcaODgX2ssWRCvDqtB9cOT6mqxmcI1WcCw\"}"
+        ]
+      },
+      "expected": {
+        "status": "verified",
+        "exitCode": 0,
+        "errors": [],
+        "notices": [],
+        "signer": {
+          "id": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "leaf": "did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH",
+          "delegated": false
+        }
+      }
+    },
+    {
+      "id": "invalid-state-input",
+      "description": "a bad state record is an input error",
+      "input": {
+        "signature": "{\n  \"file\": {\n    \"name\": \"contract.txt\",\n    \"sha256\": \"3dd7131bf1c92dd2a9c9eb03891f3fbaf0321ef9ef019be728d8cc29225d6928\",\n    \"size\": 9\n  },\n  \"fromId\": \"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\n  \"signature\": \"3MVJmHglSK2i94l5NwwdDnI_1BRi-jSjjSfP_D29GyWHBlkFXHMDqO4ScVaSPXBgIvOki3h9u7cOLDQHGgsBCg\",\n  \"signedAt\": \"2026-12-02T00:00:00.000Z\",\n  \"type\": \"tc-sign:signature\",\n  \"v\": 1\n}\n",
+        "file": {
+          "name": "contract.txt",
+          "dataBase64": "Y29udHJhY3QK"
+        },
+        "nowMs": 1796169660000,
+        "states": [
+          "{\"t\":\"mist-state\",\"v\":1,\"root\":\"did:key:z6MkncsjaAQjrNLFjqnbAPAEk3Eqy1BH54T1hxCrn3DTwKYH\",\"seq\":2,\"ts\":1796169600000,\"prev\":null,\"next\":null,\"pred\":null,\"devices\":[{\"did\":\"did:key:z6MkmTDf5GDS24f3wvY35dkJAW9jrCL4dWCG6zurxnWhyR5K\",\"kind\":\"native\",\"added\":1796169600000}],\"revoked\":{\"devices\":[],\"grants\":[]},\"sig\":\"tiSUEkzenlvP6HhPanR2TBPLmFtcXZ4bSL95sykDpkpHlXt20ugd7GB9fzS2aYu-VEmPs1CyZLdoEegv8OPMAg\"}"
+        ]
+      },
+      "expected": {
+        "status": "error",
+        "exitCode": 1,
+        "diagnostic": "invalid-state"
+      }
+    }
+  ]
+}

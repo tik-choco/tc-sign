@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
@@ -77,7 +78,7 @@ func TestCLIKeyExportImport(t *testing.T) {
 
 }
 
-func TestCLIDelegationLifecycle(t *testing.T) {
+func TestCLIGrantLifecycle(t *testing.T) {
 	previous := keystore.ScryptWorkFactor
 	keystore.ScryptWorkFactor = 10
 	t.Cleanup(func() { keystore.ScryptWorkFactor = previous })
@@ -93,33 +94,33 @@ func TestCLIDelegationLifecycle(t *testing.T) {
 	rootText, _ := commandResult(t, 0, nil, "key", "did")
 	leafText, _ := commandResult(t, 0, nil, "key", "did", "--keystore", leafStore)
 	root, leaf := strings.TrimSpace(rootText), strings.TrimSpace(leafText)
-	delegation, _ := commandResult(t, 0, nil, "key", "delegate", "--leaf", leaf, "--ttl", "1d", "--password-file", password)
-	commandResult(t, 1, strings.NewReader(delegation), "key", "link", "-")
-	commandResult(t, 0, strings.NewReader(delegation), "key", "link", "--keystore", leafStore, "-")
+	issued, _ := commandResult(t, 0, nil, "key", "delegate", "--leaf", leaf, "--ttl", "1d", "--password-file", password)
+	commandResult(t, 1, strings.NewReader(issued), "key", "link", "-")
+	commandResult(t, 0, strings.NewReader(issued), "key", "link", "--keystore", leafStore, "-")
 	show, _ := commandResult(t, 0, nil, "key", "show", "--keystore", leafStore, "--json")
 	if !strings.Contains(show, root) || !strings.Contains(show, leaf) {
 		t.Fatalf("鍵情報に root と leaf がありません: %s", show)
 	}
 
 	_, stderr := commandResult(t, 0, nil, "sign", "--keystore", leafStore, "--password-file", password, target)
-	if !strings.Contains(stderr, "7日未満") {
-		t.Fatalf("期限が近い委任の注意がありません: %s", stderr)
+	if !strings.Contains(stderr, "24時間未満") {
+		t.Fatalf("期限が近い Grantの注意がありません: %s", stderr)
 	}
 	out, _ := commandResult(t, 0, nil, "verify", "--expect", root, "--json", target)
 	var result sign.Result
 	if err := json.Unmarshal([]byte(out), &result); err != nil || !result.Valid || !result.Signer.Delegated || result.Signer.Root != root || result.Signer.Leaf != leaf {
-		t.Fatalf("委任付きの検証結果が不正です: %s (%v)", out, err)
+		t.Fatalf("Grant 付きの検証結果が不正です: %s (%v)", out, err)
 	}
 
 	signature := filepath.Join(dir, "no-delegation.tcsig")
-	putCommandFixture(t, filepath.Join(leafStore, "delegation.json"), "{}")
+	putCommandFixture(t, filepath.Join(leafStore, "grant-file-sign.json"), "{}")
 	commandResult(t, 1, nil, "sign", "--keystore", leafStore, "--password-file", password, "-o", signature, target)
 	commandResult(t, 0, nil, "sign", "--keystore", leafStore, "--password-file", password, "--no-delegation", "-o", signature, target)
 	commandResult(t, 2, nil, "verify", "--sig", signature, "--expect", root, target)
 	commandResult(t, 0, nil, "verify", "--sig", signature, "--expect", leaf, target)
 	commandResult(t, 0, nil, "key", "unlink", "--keystore", leafStore)
-	if _, err := os.Stat(filepath.Join(leafStore, "delegation.json")); !os.IsNotExist(err) {
-		t.Fatalf("委任ファイルが残っています: %v", err)
+	if _, err := os.Stat(filepath.Join(leafStore, "grant-file-sign.json")); !os.IsNotExist(err) {
+		t.Fatalf("Grant のファイルが残っています: %v", err)
 	}
 }
 
@@ -141,19 +142,16 @@ func TestCLIRefusesExistingOutput(t *testing.T) {
 	}
 }
 
-func TestExpiredDelegationFailsSigningGate(t *testing.T) {
+func TestExpiredGrantFailsSigningGate(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	root, leaf := documentIdentity(t, 7), documentIdentity(t, 8)
-	delegation, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, now.Add(-48*time.Hour), 24*time.Hour)
-	if err != nil {
+	expired := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", now.Add(-48*time.Hour), now.Add(-48*time.Hour).Add(24*time.Hour))
+	if err := keystore.SaveGrant(dir, "file-sign", expired); err != nil {
 		t.Fatal(err)
 	}
-	if err := keystore.SaveDelegation(dir, delegation); err != nil {
-		t.Fatal(err)
-	}
-	_, err = activeDelegation(dir, leaf.DID, now, io.Discard)
+	_, err := activeGrant(dir, leaf.DID, "file-sign", now, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "--no-delegation") {
-		t.Fatalf("無効な委任の案内がありません: %v", err)
+		t.Fatalf("無効な Grant の案内がありません: %v", err)
 	}
 }

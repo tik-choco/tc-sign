@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"sort"
 
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/sign"
 )
 
@@ -15,13 +16,14 @@ const (
 	maxContents    = 256
 	maxProofs      = 256
 	maxRevocations = 256
+	maxStates      = 256
 	maxTokenBytes  = 64 << 10
 	maxRevoked     = 10000
 )
 
-var bundleArrays = []string{"decisions", "timestamps", "contents", "proofs", "revocations"}
+var bundleArrays = []string{"decisions", "timestamps", "contents", "proofs", "revocations", "states"}
 
-var bundleLimits = map[string]int{"decisions": maxDecisions, "timestamps": maxTimestamps, "contents": maxContents, "proofs": maxProofs, "revocations": maxRevocations}
+var bundleLimits = map[string]int{"decisions": maxDecisions, "timestamps": maxTimestamps, "contents": maxContents, "proofs": maxProofs, "revocations": maxRevocations, "states": maxStates}
 
 // timestampItem は束に添付された時刻証明(§5.1 TimestampAttachment)です。
 // TokenDigest は SHA-256(token DER) の 16 進です。
@@ -33,13 +35,14 @@ type timestampItem struct {
 }
 
 // evidenceSet は束が持つ証拠の集合です。キーは重複排除の識別子(§5.2)です。
-// timestamps は decisionId + "/" + tokenDigest、contents は subjectId、proofs と revocations は C(文書)の SHA-256 です。
+// timestamps は decisionId + "/" + tokenDigest、contents は subjectId、proofs・revocations・states は C(文書)の SHA-256 です。
 type evidenceSet struct {
 	decisions   map[string]*Decision
 	timestamps  map[string]*timestampItem
 	contents    map[string]map[string]any
 	proofs      map[string]map[string]any
 	revocations map[string]map[string]any
+	states      map[string]map[string]any
 }
 
 func newEvidenceSet() *evidenceSet {
@@ -49,6 +52,7 @@ func newEvidenceSet() *evidenceSet {
 		contents:    map[string]map[string]any{},
 		proofs:      map[string]map[string]any{},
 		revocations: map[string]map[string]any{},
+		states:      map[string]map[string]any{},
 	}
 }
 
@@ -82,7 +86,7 @@ type inspected struct {
 func inspectBundle(raw []byte) *inspected {
 	wire := readDocument(raw, BundleLimit)
 	header(wire, BundleType)
-	fields(wire, "type v agreementId proposal decisions", "contents timestamps revocations proofs")
+	fields(wire, "type v agreementId proposal decisions", "contents timestamps revocations proofs states")
 	proposal := parseProposalValue(asObject(wire["proposal"]))
 	check(wire["agreementId"] == proposal.ID, "agreement-id-mismatch")
 	for _, key := range bundleArrays {
@@ -159,6 +163,17 @@ func inspectBundle(raw []byte) *inspected {
 		check(err == nil, "invalid-revocation")
 		b.revocations = append(b.revocations, parsed)
 	}
+	for _, item := range list("states") {
+		state := asObject(item)
+		raw := canonical(state)
+		check(len(raw) <= grant.MaxStateSize, "document-too-large")
+		root, digest, err := grant.InspectState(raw)
+		check(err == nil, "invalid-state")
+		// 当事者と関係のない人の端末の一覧を、束に載せて広めさせない。
+		_, listed := proposal.Party(root)
+		check(listed, "attachment-target-mismatch")
+		addDoc(e.states, digest, state)
+	}
 	for _, key := range sortedKeys(e.decisions) {
 		verifySignature(e.decisions[key])
 	}
@@ -181,6 +196,8 @@ type Attachments struct {
 	Timestamps  []TimestampAttachment
 	Revocations [][]byte
 	Proofs      []ProofAttachment
+	// States は、Grant を使った当事者の状態記録(mist-state)の生の JSON です。
+	States [][]byte
 }
 
 // ContentAttachment は対象の生バイト列の添付です。
@@ -254,6 +271,13 @@ func buildBundleDoc(proposal []byte, decisions [][]byte, attachments Attachments
 		proofs = append(proofs, proof)
 	}
 	doc["proofs"] = proofs
+	if len(attachments.States) > 0 {
+		states := []any{}
+		for _, raw := range attachments.States {
+			states = append(states, readDocument(raw, grant.MaxStateSize))
+		}
+		doc["states"] = states
+	}
 	return doc
 }
 
@@ -307,6 +331,7 @@ func mergeBundles(inputs [][]byte) *Bundle {
 			union.timestamps[key] = t
 		}
 		mergeDocs(union.revocations, b.evidence.revocations, maxRevocations)
+		mergeDocs(union.states, b.evidence.states, maxStates)
 		mergeDocs(union.contents, b.evidence.contents, maxContents)
 		mergeDocs(union.proofs, b.evidence.proofs, maxProofs)
 	}
@@ -335,6 +360,10 @@ func mergeBundles(inputs [][]byte) *Bundle {
 	doc["proofs"] = docs(union.proofs)
 	doc["timestamps"] = timestamps
 	doc["revocations"] = docs(union.revocations)
+	// 状態記録を使わない束は、これまでと同じバイト列にする。
+	if len(union.states) > 0 {
+		doc["states"] = docs(union.states)
+	}
 	check(len(canonical(doc)) <= BundleLimit, "document-too-large")
 	return &Bundle{AgreementID: proposal.ID, Proposal: proposal, Doc: doc}
 }

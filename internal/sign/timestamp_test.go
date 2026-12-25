@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -98,12 +99,9 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 	target := filepath.Join(dir, "doc.txt")
 	documentWrite(t, target, []byte("judgment time test"))
 
-	// 委任期間: 2026-06-01 00:00Z ~ 2026-06-10 00:00Z
+	// Grant の期間: 2026-06-01 00:00Z ~ 2026-06-10 00:00Z
 	iat := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	del, err := IssueDelegation(root.PrivateKey, leaf.DID, iat, 9*24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	del := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", iat, iat.Add(9*24*time.Hour))
 
 	signAt := time.Date(2026, 6, 5, 12, 0, 0, 0, time.UTC)
 	sigData, err := File(target, leaf, nil, del, signAt)
@@ -122,11 +120,12 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 	// 場合 A: verified -> 判定時刻は genTime
 	t.Run("case_A_verified", func(t *testing.T) {
 		genTime := signAt.Add(10 * time.Second)
+		state := granttest.JSON(granttest.State(root.PrivateKey, 1, genTime, []string{leaf.DID}))
 		tok, err := tsa.Issue(digest, timestamptest.IssueOptions{GenTime: genTime})
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := VerifyFile(target, sigPath, VerifyOptions{Expect: root.DID, Now: now, Timestamp: tok, TSARoots: tsa.Roots})
+		res, err := VerifyFile(target, sigPath, VerifyOptions{Expect: root.DID, Now: now, Timestamp: tok, TSARoots: tsa.Roots, States: [][]byte{state}})
 		if err != nil || !res.Valid {
 			t.Fatalf("場合 A 失敗: %+v %v", res, err)
 		}
@@ -209,9 +208,9 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 		}
 	})
 
-	// 場合 D: verified で signedAt が genTime より 1 時間以上前 -> 注意付きで有効、委任は genTime で判定
+	// 場合 D: verified で signedAt が genTime より 1 時間以上前 -> 注意付きで有効、Grant は genTime で判定
 	t.Run("case_D_signedAt_before_genTime", func(t *testing.T) {
-		// 1 時間ちょうど前 (委任期間内の genTime)
+		// 1 時間ちょうど前 (Grant の期間内の genTime)
 		gen1h := signAt.Add(time.Hour)
 		tok1h, err := tsa.Issue(digest, timestamptest.IssueOptions{GenTime: gen1h})
 		if err != nil {
@@ -227,15 +226,15 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 			t.Fatalf("注意が表示されていません:\n%s", out.String())
 		}
 
-		// 委任期間開始より前の signedAt でも、genTime が委任期間内なら委任が有効になる(判定時刻 t = genTime)
+		// Grant の期間開始より前の signedAt でも、genTime がGrant の期間内ならGrant が有効になる(判定時刻 t = genTime)
 		earlySignAt := iat.Add(-2 * time.Hour)
 		earlyWire := map[string]any{
-			"type":       "tc-sign:signature",
-			"v":          float64(1),
-			"fromId":     leaf.DID,
-			"file":       map[string]any{"name": "doc.txt", "size": float64(len("judgment time test")), "sha256": res1h.File.SHA256},
-			"signedAt":   FormatTime(earlySignAt),
-			"delegation": DelegationFields(del),
+			"type":     "tc-sign:signature",
+			"v":        float64(1),
+			"fromId":   leaf.DID,
+			"file":     map[string]any{"name": "doc.txt", "size": float64(len("judgment time test")), "sha256": res1h.File.SHA256},
+			"signedAt": FormatTime(earlySignAt),
+			"grant":    del,
 		}
 		if err := Wire(earlyWire, leaf.PrivateKey); err != nil {
 			t.Fatal(err)
@@ -256,7 +255,7 @@ func TestVerifyJudgmentTimeCasesAndStates(t *testing.T) {
 		}
 		resEarly, err := VerifyFile(target, earlySigPath, VerifyOptions{Expect: root.DID, Now: now, Timestamp: tokInWindow, TSARoots: tsa.Roots})
 		if err != nil || !resEarly.Valid || !resEarly.Signer.Delegated || len(resEarly.Notices) == 0 {
-			t.Fatalf("場合 D で判定時刻 T による委任判定に失敗: %+v %v", resEarly, err)
+			t.Fatalf("場合 D で判定時刻 T によるGrant の判定に失敗: %+v %v", resEarly, err)
 		}
 	})
 }
@@ -273,13 +272,10 @@ func TestPostExpirationBackdatingAndFutureSignedAt(t *testing.T) {
 	target := filepath.Join(dir, "invoice.txt")
 	documentWrite(t, target, []byte("backdated"))
 
-	// 委任: 2026-06-01 ~ 2026-06-02
+	// Grant: 2026-06-01 ~ 2026-06-02
 	iat := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	exp := iat.Add(24 * time.Hour)
-	del, err := IssueDelegation(root.PrivateKey, leaf.DID, iat, 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	del := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", iat, iat.Add(24*time.Hour))
 
 	// 漏れた leaf 鍵で期限内の signedAt を偽って署名
 	forgedSignAt := iat.Add(12 * time.Hour)
@@ -294,15 +290,15 @@ func TestPostExpirationBackdatingAndFutureSignedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 実際には期限後 (exp + 5分超) に時刻証明を取得
-	afterExpGenTime := exp.Add(6 * time.Minute)
+	// 実際には期限ちょうど(猶予はない)に時刻証明を取得
+	afterExpGenTime := exp
 	now := exp.Add(10 * time.Minute)
 	tok, err := tsa.Issue(digest, timestamptest.IssueOptions{GenTime: afterExpGenTime})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// verified なら判定時刻 = afterExpGenTime なので委任は無効 → root に帰属せず Expect: root は無効
+	// verified なら判定時刻 = afterExpGenTime なので Grant は無効 → root に帰属せず Expect: root は無効
 	resWithTS, err := VerifyFile(target, sigPath, VerifyOptions{Expect: root.DID, Now: now, Timestamp: tok, TSARoots: tsa.Roots})
 	if err != nil || resWithTS.Valid || resWithTS.Signer.Delegated || resWithTS.Signer.ID != leaf.DID {
 		t.Fatalf("期限後偽装が時刻証明ありで root に帰属しました: %+v %v", resWithTS, err)

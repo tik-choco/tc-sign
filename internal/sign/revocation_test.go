@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -152,10 +153,7 @@ func TestVerifyRevocationJudgmentTime(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "doc.txt")
 	documentWrite(t, target, []byte("report"))
 	sigPath := target + ".tcsig"
-	d, err := IssueDelegation(root.PrivateKey, leaf.DID, at.Add(-24*time.Hour), 48*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", at.Add(-24*time.Hour), at.Add(-24*time.Hour).Add(48*time.Hour))
 	for _, tc := range []struct {
 		name   string
 		signed time.Time
@@ -214,7 +212,7 @@ func TestVerifyRevocationJudgmentTime(t *testing.T) {
 	}
 }
 
-func TestVerifyRevocationMatchesInvalidDelegationRoot(t *testing.T) {
+func TestVerifyRevocationMatchesInvalidLegacyRoot(t *testing.T) {
 	root, leaf := documentIdentity(t, 21), documentIdentity(t, 22)
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	target := filepath.Join(t.TempDir(), "doc.txt")
@@ -238,7 +236,7 @@ func TestVerifyRevocationMatchesInvalidDelegationRoot(t *testing.T) {
 	sigPath := target + ".tcsig"
 	documentWrite(t, sigPath, sig)
 	res, err := VerifyFile(target, sigPath, VerifyOptions{
-		Now: now, Revocations: [][]byte{issueTestRevocation(t, root, leaf, now, now)},
+		Now: now, AllowLegacyDelegation: true, Revocations: [][]byte{issueTestRevocation(t, root, leaf, now, now)},
 	})
 	if err != nil || res.Valid || res.Delegation == nil || res.Delegation.Valid ||
 		res.Revocation == nil || res.Signer.ID != leaf.DID || len(res.RevocationNotices) != 0 {

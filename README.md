@@ -1,17 +1,17 @@
 # mistsign
 
-Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズをEd25519で署名し、分離署名を `.tcsig` に保存します。鍵はmistl / mistseedと同じ `did:key` を使います。mistlのルートDIDから委任を受けると、署名に委任を添付できます。
+Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズをEd25519で署名し、分離署名を `.tcsig` に保存します。鍵はmistl / mistseedと同じ `did:key` を使います。mistlのルートDIDからGrant(用途と期限を決めた許可証)を受け取ると、mistlのDIDの代わりに署名できます。
 
 ## MISTL との役割分担
 
 | | MISTL (`mistl`) | mistsign |
 | --- | --- | --- |
-| 受け持つこと | 本人の DID(ルート)の保管、委任の発行(`mistl key delegate` / `mistl key link-mistsign`)と失効文書の発行(`mistl key revoke`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効の適用(と mistsign の鍵を root にした失効文書の発行)、署名者の一覧、合意(依頼・同意・まとめ・検証) |
+| 受け持つこと | 本人の DID(ルート)の保管、Grant の発行(`mistl key link-mistsign`)と失効文書の発行(`mistl key revoke`)、鍵の書き出し・取り込み | ファイル署名・検証、時刻証明、失効の適用(と mistsign の鍵を root にした失効文書の発行)、署名者の一覧、合意(依頼・同意・まとめ・検証) |
 | 署名 | `mistl sign` / `mistl verify` は PATH 上の `mistsign sign` / `mistsign verify` を同じ引数で実行するだけ(mistl 自身は署名しない) | 署名に関する機能はここに置く |
 
-署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に委任を発行して紐づけます([MISTL と使う](#mistl-と使う))。委任を失効させる文書は、ルート鍵を持つ mistl が `mistl key revoke` で同じ形式で発行し、mistsign はそれを検証に使います。ルート鍵を mistl の外に書き出す必要はありません([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
+署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に Grant を発行して紐づけます([MISTL と使う](#mistl-と使う))。許可した鍵を失効させる文書は、ルート鍵を持つ mistl が `mistl key revoke` で同じ形式で発行し、mistsign はそれを検証に使います。ルート鍵を mistl の外に書き出す必要はありません([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
 
-`mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl の開発版(develop)にあり、公開済みの mistl 0.4.0-beta.1 にはありません。0.4.0-beta.1 では `mistl key delegate` と `mistsign key link` で紐づけ、署名・検証は `mistsign` を直接使います。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
+`mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl の開発版(develop)にあり、公開済みの mistl 0.4.0-beta.1 にはありません。0.4.0-beta.1 が発行する委任は用途の指定がない旧形式で、mistsign では使えません。MISTL の DID で署名するには、Grant を発行できる開発版の mistl が必要です。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ## 名前
 
@@ -71,18 +71,18 @@ mistsign --help
 
 ## MISTL と使う
 
-MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。`mistl key delegate` は mistl のデーモンを使い、動いていなければ起動します)。
+MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。Grant を発行できる開発版の mistl が必要です。`mistl key link-mistsign` は mistl のデーモンを使い、動いていなければ起動します)。
 
 ```powershell
 # 1. インストール
 go install github.com/tik-choco/tc-sign/cmd/mistsign@latest
 
-# 2. mistsign の鍵を作り、MISTL のルート DID から委任を受けて紐づける
+# 2. mistsign の鍵を作り、MISTL のルート DID からファイル署名用の Grant を受け取る
 mistsign key generate
-mistl key delegate --leaf (mistsign key did) | mistsign key link -
-mistsign identity            # 「委任の root」に MISTL の DID が表示される
+mistl key link-mistsign
+mistsign key show            # 「Grant (file-sign)」に MISTL の DID と有効期限が表示される
 
-# 3. 署名する(委任を添付し、MISTL の DID の署名として扱われる)
+# 3. 署名する(Grant を添付し、MISTL の DID の署名として扱われる)
 mistsign .\report.pdf
 
 # 4. 検証する。--expect には MISTL の DID(mistl key did の did)を指定する
@@ -90,7 +90,9 @@ mistsign verify --expect did:key:z6Mk... .\report.pdf.tcsig
 mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # mistl の開発版では mistsign verify を呼び出す
 ```
 
-mistl の開発版では、手順 2 の委任の発行と `mistsign key link` を `mistl key link-mistsign` 1 つで行えます。Linux / macOS では `mistl key delegate --leaf "$(mistsign key did)" | mistsign key link -` とします。委任の期限(既定 60 日)が近づくと署名時に注意を表示するので、同じコマンドで更新してください。紐づけた鍵は合意への同意(`mistsign accept`)でも MISTL の DID の代わりに使えます。詳しくは [mistlとの紐づけ手順](#mistlとの紐づけ手順) を参照してください。
+Grant の期限は既定で 7 日、最長 14 日です。残り 24 時間を切ると署名時に注意を表示し、期限が切れると署名を止めます。`mistl key link-mistsign` をもう一度実行すると更新されます。
+
+ファイル署名用の Grant では、合意への同意(`mistsign accept`)はできません。合意に使うときは `mistl key link-mistsign --agreement` で合意用の Grant(24 時間)も受け取ります。詳しくは [mistlとの紐づけ手順](#mistlとの紐づけ手順) を参照してください。
 
 ## 使い方
 
@@ -131,7 +133,7 @@ mistsign --help
 
 ### 署名ファイルの表示
 
-`mistsign inspect 署名ファイル` は、対象ファイルを読まずに署名ファイルの中身(署名者のDID、委任のrootと期間、署名日時、コメント、対象ファイルの名前・大きさ・SHA-256)を表示します。署名ファイルの形式と電子署名が署名ファイルの内容と一致するかも確かめ、壊れていれば終了コード2になります。対象ファイルとの一致、時刻証明、失効、署名者の本人確認は確かめないので、署名が有効かどうかは `mistsign verify` で確かめてください。`--json` で機械可読の形で出力します。
+`mistsign inspect 署名ファイル` は、対象ファイルを読まずに署名ファイルの中身(署名者のDID、Grantの発行者・用途・期間、署名日時、コメント、対象ファイルの名前・大きさ・SHA-256)を表示します。署名ファイルの形式と電子署名が署名ファイルの内容と一致するかも確かめ、壊れていれば終了コード2になります。対象ファイルとの一致、時刻証明、失効、署名者の本人確認は確かめないので、署名が有効かどうかは `mistsign verify` で確かめてください。`--json` で機械可読の形で出力します。
 
 ### 署名の依頼
 
@@ -158,7 +160,7 @@ mistsign accept --comment "確認しました" .\report.pdf.msagreement
 
 - 署名する前に、依頼の内容(合意 ID、用途、対象、条件、当事者、期限)を標準エラーに表示します。
 - 提案ファイルと同じ場所に対象ファイルがあれば、依頼に記録された大きさとSHA-256と一致するかを確かめ、違えば署名しません。
-- 自分のDIDが当事者ならそのまま署名します。そうでなく、`key link` した委任の root が当事者なら、委任を添付して root の代わりに署名します(`--no-delegation` で使わない)。
+- 自分のDIDが当事者ならそのまま署名します。そうでなく、`key link` した合意用の Grant の発行者が当事者なら、Grant を添付して発行者の代わりに署名します(`--no-delegation` で使わない)。このときは、発行者の状態記録(使っている端末と失効を本人が署名した一覧)を `--state ファイル` で渡します。署名時刻の前 24 時間以内の記録に、自分の鍵が載っている必要があります。
 - 期限を過ぎた依頼には回答できません。既存の出力先は上書きしません。
 
 取り下げると、同じ当事者の同意はすべて数えられなくなります。もう一度同意したい場合は、新しい依頼を作ってください。
@@ -180,20 +182,22 @@ mistsign verify --json .\report.pdf.msbundle
 - 結果は「成立」「回答待ち」「拒否・取り下げにより不成立」「期限切れ」「無効」のいずれかです。成立なら終了コード0、それ以外は2(検証を完了できなかった場合は1)です。
 - 束や提案ファイルと同じ場所にある対象ファイルを照合します。`--require-content` で、全対象の照合を必須にできます。
 - `--signers` で署名者の一覧と照合します。合意の意思表示に使うには、行に `types="mistsign:agreement-decision"` が必要です(`types` を省略した行は従来の署名ファイルだけに使います)。
-- `--direct-only` で、委任された鍵による意思表示を数えず、当事者本人の鍵の署名だけを認めます。本人の鍵による署名を必須にしたい合意で指定してください。
+- `--direct-only` で、Grant を使った意思表示を数えず、当事者本人の鍵の署名だけを認めます。本人の鍵による署名を必須にしたい合意で指定してください。
+- Grant を使った意思表示の検証には、発行者の状態記録も必要です。`mistsign bundle --state ファイル` で束に入れておくか、検証時に `--state` で渡します。なければ同意として数えません。
+- 用途の指定がない旧形式の委任による意思表示は、以前の版で成立していた合意でも数えません。これを変える設定はありません。
 - `--revocations`、`--tsa-roots`、`--require-timestamp`、`--expect 合意ID` も使えます。ネットワークには接続しません。
 - `bundle` に束を複数指定すると、和集合にまとめます(`-o` が必要)。`--revocations` で失効文書を添付できます。
-- 判定は TypeScript 版 `@tik-choco/mistsign/agreement` と同じです(共通テストベクタ156件で確かめています)。
+- 判定は TypeScript 版 `@tik-choco/mistsign/agreement` と同じです(共通テストベクタ194件で確かめています)。
 
 ### 鍵の保存方式
 
 `key generate` と `key import` は `--storage auto|keychain|password` で保存方式を選べます。`key show` で現在の保存方式を確認できます（`--json` では `storage` が `keychain` または `password` になります）。
 
 - `auto`（既定）: `--password-file` の指定があればパスワード方式、なければOSのキーチェーンに保存します。キーチェーンが使えない場合は標準エラーに案内を表示し、パスワード方式に切り替えます。
-- `keychain`: Windowsの資格情報マネージャー、macOSのキーチェーン、LinuxのSecret Serviceを使います。利用できなければエラーになります。署名、委任の発行、鍵の書き出しで鍵ストア用パスワードは不要です。
+- `keychain`: Windowsの資格情報マネージャー、macOSのキーチェーン、LinuxのSecret Serviceを使います。利用できなければエラーになります。署名、Grantの発行、鍵の書き出しで鍵ストア用パスワードは不要です。
 - `password`: 従来どおりageで暗号化して保存します。対話で新しいパスワードを設定するときは2回入力します。以前作成した鍵もこの方式として読み込みます。
 
-既存の鍵はDIDと委任を変えずに保存方式を移行できます。
+既存の鍵はDIDとGrantを変えずに保存方式を移行できます。
 
 ```powershell
 # 既存のパスワードを入力してキーチェーンに移行
@@ -204,9 +208,9 @@ mistsign key storage password
 
 移行時も `--password-file` を指定できます（キーチェーンへ移すときは既存のパスワード、パスワード方式へ移すときは新しいパスワード）。既に指定した方式なら何も変更しません。パスワード方式に戻した後はキーチェーンから鍵を削除します。
 
-キーチェーンの鍵はOSのログインで保護されます。ルート鍵ではなく期限付きで委任を受けたleaf鍵を使うと、rootとしての権限を委任の有効期限までに限定できます。ただし時刻証明がない場合、署名日時は自己申告なので、実際の署名時刻が期限内である証明にはなりません。CIなどの自動実行ではパスワード方式を使ってください。
+キーチェーンの鍵はOSのログインで保護されます。ルート鍵ではなく期限付きのGrantを受け取ったleaf鍵を使うと、できることをファイル署名に、期間をGrantの有効期限までに限定できます。ただし時刻証明がない場合、署名日時は自己申告なので、実際の署名時刻が期限内である証明にはなりません。CIなどの自動実行ではパスワード方式を使ってください。
 
-既存の鍵を置き換える場合は `--force` を指定すると、古い `identity.json` と `delegation.json` をそれぞれ `.bak-<UTC時刻>` に退避します。新しい鍵では旧委任を引き継ぎません。キーチェーンにある旧鍵は退避ファイルから参照できるように残します。キーチェーン方式の鍵はOSのユーザーと鍵ストアの絶対パスに結び付くので、ディレクトリを移動したり別の端末へ移す場合は、事前にパスワード方式へ移行するか `key export` で鍵を取り出してください。
+既存の鍵を置き換える場合は `--force` を指定すると、古い `identity.json` とリンク済みのGrantをそれぞれ `.bak-<UTC時刻>` に退避します。新しい鍵では旧Grantを引き継ぎません。キーチェーンにある旧鍵は退避ファイルから参照できるように残します。キーチェーン方式の鍵はOSのユーザーと鍵ストアの絶対パスに結び付くので、ディレクトリを移動したり別の端末へ移す場合は、事前にパスワード方式へ移行するか `key export` で鍵を取り出してください。
 
 ### 自動実行
 
@@ -233,7 +237,7 @@ sample-agent valid-before=2026-12-31T00:00:00Z,types="tc-sign:signature" did:key
 
 フィールドは空白区切りで、名前、任意のオプション、DID の順に書きます。名前は制御文字を含まない 1〜200 文字です。空白を含む名前は `"` で囲み、名前の中の引用符とバックスラッシュは `\"` と `\\` で表します。オプションはカンマ区切りで、値にカンマや空白を含めるときは `"` で囲みます。
 
-- `root` がある行は、その DID 自身の署名に加えて、その DID を root とする有効な委任を持つ leaf の署名も同じ名前で認めます。委任されたエージェントの署名も、root の DID を 1 行登録すれば確認できます。`root` がない行は、署名した鍵(`fromId`)の DID と一致するときに使います。
+- `root` がある行は、その DID 自身の署名に加えて、その DID が発行した有効な Grant を持つ leaf の署名も同じ名前で認めます。許可したエージェントの署名も、root の DID を 1 行登録すれば確認できます。`root` がない行は、署名した鍵(`fromId`)の DID と一致するときに使います。
 - `valid-after` と `valid-before` は、その行を使える期間を指定します。日付 `YYYY-MM-DD` は UTC の 0 時として扱い、RFC 3339 の日時も使えます。両端の時刻を含みます。判定には確認済みの時刻証明の時刻を使い、時刻証明がないか未確認の場合は自己申告の `signedAt` を使って、その旨を表示します。
 - `types="種類,…"` は、その行で認める署名ファイルの `type` を指定します。省略時は `tc-sign:signature` だけを認めます。現在の `verify` が扱う署名ファイルも `tc-sign:signature` です。
 
@@ -257,13 +261,33 @@ mistsign --signers .\allowed-signers --json .\report.pdf.tcsig
 
 ### 本人の鍵の署名だけを認める
 
-委任には用途の指定がないため、本人(root)が別の用途のために委任した鍵の署名も、既定では root の署名として扱います。重要なファイルで本人の鍵による署名を必須にしたいときは `--direct-only` を付けます。委任が付いた署名は、委任が有効でも無効でも検証失敗(終了コード `2`)になります。
+本人(root)がファイル署名用の Grant を渡した鍵の署名は、既定では本人の署名として扱います。重要なファイルで本人の鍵による署名を必須にしたいときは `--direct-only` を付けます。この指定があると、Grant や旧形式の委任が付いた署名は、有効でも無効でも検証失敗(終了コード `2`)になります。
 
 ```powershell
 mistsign verify --direct-only --expect did:key:z6Mk... .\report.pdf.tcsig
 ```
 
-mistsign の鍵を mistl のルート DID に紐づけて作った署名も委任による署名なので、`--direct-only` では認めません。
+mistsign の鍵を mistl のルート DID に紐づけて作った署名も Grant を使った署名なので、`--direct-only` では認めません。
+
+### 使えない Grant と旧形式の委任
+
+ほかの用途(チャットなど)の Grant や期限切れの Grant が付いた署名は、検証失敗(終了コード `2`)になります。署名した鍵の名義の署名としても扱いません。
+
+用途の指定がない旧形式の委任が付いた署名も、既定では検証失敗です。以前の版で署名したファイルを確かめるときだけ、`--allow-legacy-delegation` を付けます。結果には旧形式であることが表示されます。旧形式の委任では、ファイル署名のために渡された鍵かどうかを確かめられません。
+
+```powershell
+mistsign verify --allow-legacy-delegation --expect did:key:z6Mk... .\old-report.pdf.tcsig
+```
+
+### 最新の失効を状態記録で確かめる
+
+Grant の発行者から状態記録を受け取っていれば、`--state` で渡すと、端末や Grant が失効していないかも確かめます。渡さないとき、または記録が 24 時間より古いときは「最新の失効は確認していません」と注意を表示します。`--require-state` を付けると、24 時間以内の状態記録がない Grant 付きの署名は検証失敗になります。
+
+```powershell
+mistsign verify --state .\state.json --require-state --expect did:key:z6Mk... .\report.pdf.tcsig
+```
+
+使える相手を限った Grant の署名は、`--verifier` に自分の DID を指定し、その相手に含まれているときだけ認めます。
 
 ## 時刻証明
 
@@ -325,14 +349,14 @@ openssl ts -verify -digest $digest -in .\report.pdf.tcsig.tst -token_in -CAfile 
 
 ## 失効
 
-委任した leaf 鍵が漏れたときは、root の鍵ストアで失効文書を発行します。`--at` には RFC 3339 の失効開始時刻を指定します。省略すると現在時刻になります。`--from` には同じ root が発行した文書を指定でき、既存の失効を引き継ぎます。同じ leaf がすでに載っている場合は早い失効時刻が残ります。
+Grant を渡した leaf 鍵が漏れたときは、root の鍵ストアで失効文書を発行します。`--at` には RFC 3339 の失効開始時刻を指定します。省略すると現在時刻になります。`--from` には同じ root が発行した文書を指定でき、既存の失効を引き継ぎます。同じ leaf がすでに載っている場合は早い失効時刻が残ります。
 
 ```powershell
 mistsign key revoke --keystore root-store --leaf $leaf --at 2026-11-30T12:00:00Z --reason "鍵の漏えい" -o revocations.json
 mistsign verify --revocations revocations.json --tsa-roots tsa-root.pem report.pdf
 ```
 
-失効文書の root と署名に記載された委任の root が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。委任なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
+失効文書の root と署名に記載されたGrant の発行者 が一致し、署名した leaf が文書に載っていれば失効を適用します。確認済みの時刻証明で失効時刻より前に存在したと示せる署名だけが有効です。Grant なしで署名された失効済みの鍵には注意を表示し、失効の申告自体では署名の有効・無効は変わりません。
 
 失効の開始時刻は root の自己申告で、過去の日時も指定できます。root が後から失効を発行し、自分に不利な署名を無効にすることもできます。どの失効文書を適用するかは検証する人が選び、`--revocations` は複数回指定できます。
 
@@ -342,48 +366,51 @@ mistsign は失効文書を自動で取りに行かず、ネットワークに�
 
 | 段階 | 誰が | どうするか |
 | --- | --- | --- |
-| 発行 | 委任の root | root の鍵を持つ側が発行します。mistsign の鍵が root なら `mistsign key revoke`、MISTL のルート DID なら `mistl key revoke` です。どちらも同じ `tc-sign:revocation` v1 を出力します。 |
-| 配布 | 委任の root | 最新の失効文書を、署名ファイルを渡す相手が見られる場所に置きます(自分のサイト、署名ファイルと同じ配布先、メールなど)。失効文書は追加だけで、新しい文書は以前の項目をすべて含むので、最新の 1 つを配れば足ります。合意の束には `mistsign bundle --revocations` で添付できます。 |
+| 発行 | Grant の発行者(root) | root の鍵を持つ側が発行します。mistsign の鍵が root なら `mistsign key revoke`、MISTL のルート DID なら `mistl key revoke` です。どちらも同じ `tc-sign:revocation` v1 を出力します。 |
+| 配布 | Grant の発行者(root) | 最新の失効文書を、署名ファイルを渡す相手が見られる場所に置きます(自分のサイト、署名ファイルと同じ配布先、メールなど)。失効文書は追加だけで、新しい文書は以前の項目をすべて含むので、最新の 1 つを配れば足ります。合意の束には `mistsign bundle --revocations` で添付できます。 |
 | 取得 | 検証する人 | 信頼する root の最新の失効文書を、上の配布先から自分で取得します。古い文書を渡されても失効が消えることはありません。 |
-| 適用 | 検証する人 | `mistsign verify --revocations ファイル`(`mistl verify` も同じ)で渡します。文書の署名と、文書の root が署名の委任の root と一致することを確かめてから適用します。 |
+| 適用 | 検証する人 | `mistsign verify --revocations ファイル`(`mistl verify` も同じ)で渡します。文書の署名と、文書の root が署名の Grant の発行者 と一致することを確かめてから適用します。 |
 
-失効文書は委任の期限を待たずに leaf を止めるためのもので、委任の期限(`--ttl`、既定 60 日)はこれと別に効きます。
+失効文書は Grant の期限を待たずに leaf を止めるためのもので、Grant の期限(既定 7 日、最長 14 日)はこれと別に効きます。
 
 ### MISTL のルート DID で失効させる
 
-MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません(`mistl key revoke` は mistl 側で追加中の機能で、2026-12-09 時点では公開済みの mistl 0.4.0-beta.1 にはなく、develop にもまだコミットされていません。公開版では `mistl key revoke` を実行すると `unrecognized subcommand` になるので、それまでは委任の期限 `--ttl` を短くして期間を限ってください)。追加中の mistl で `mistl key link-mistsign` → `mistl sign` → `mistl key revoke` → `mistsign verify --revocations` / `mistl verify --revocations` が無効(終了コード 2)になることを確かめたデータは [testdata/mistl-interop](testdata/mistl-interop) にあります。
+MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません。`mistl key revoke` は mistl の開発版(develop)にあり、公開済みの 0.4.0-beta.1 にはありません。`mistl key link-mistsign` → `mistl sign` → `mistl key revoke` → `mistsign verify --revocations` / `mistl verify --revocations` が無効(終了コード 2)になることを旧形式の委任で確かめたデータは [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ```sh
 mistl key revoke --leaf "$(mistsign key did)" --reason "鍵の漏えい" -o revocations.json
 mistsign verify --expect did:key:z6Mk...(MISTL の DID) --revocations revocations.json report.pdf.tcsig
 ```
 
-mistl は発行した失効を覚えていて、次の `mistl key revoke` の出力には以前の項目も含めます。別の端末で作った失効文書は `--from` で引き継げます。`mistl key delegations` で、発行した委任と失効の状態を確認できます。
+mistl は発行した失効を覚えていて、次の `mistl key revoke` の出力には以前の項目も含めます。別の端末で作った失効文書は `--from` で引き継げます。`mistl key delegations` で、発行した Grant と失効の状態を確認できます。
 
 失効した leaf の代わりに、`mistsign key generate --force` で新しい鍵を作り、もう一度紐づけてください。
 
 ## mistlとの紐づけ手順
 
-### mistlのルートDIDから委任を受け取る
+### mistlのルートDIDからGrantを受け取る
 
 ```powershell
 mistsign key generate
-$leaf = mistsign key did
-mistl key delegate --leaf $leaf | mistsign key link -
+mistl key link-mistsign
 mistsign key show
 mistsign sign .\report.pdf
 mistsign verify --expect <ルートDID> .\report.pdf.tcsig
 ```
 
-`<ルートDID>` は実際のDID(`mistl key did` が表示する `did`)に置き換えます。`--expect` には有効な委任のrootまたは署名鍵のleafを指定できます。残り7日未満になると、署名時に更新を促す注意を表示します。有効な委任に更新するには再度 `key link` を実行します。委任の添付を省くには `sign --no-delegation`、リンクを解除するには `key unlink` を使います。
+`<ルートDID>` は実際のDID(`mistl key did` が表示する `did`)に置き換えます。`--expect` には、有効なGrantの発行者(root)か署名鍵(leaf)を指定できます。残り24時間未満になると、署名時に注意を表示します。更新するには `mistl key link-mistsign` をもう一度実行します。Grantの添付を省くには `sign --no-delegation`、リンクを解除するには `key unlink` を使います。
 
-### mistsignの鍵をルートにして委任を発行する
+Grantをファイルや標準入力で受け取ったときは `mistsign key link ファイル|-` でリンクします。用途が `file-sign` か `agreement` のGrantだけを受け付けます。
+
+以前の版でリンクした旧形式の委任は使えません。残っていると署名が止まるので、`mistl key link-mistsign` でGrantをリンクし直してください。
+
+### mistsignの鍵をルートにしてGrantを発行する
 
 ```powershell
-mistsign key delegate --leaf <委任先DID> --ttl 60d
+mistsign key delegate --leaf <署名を任せる鍵のDID> --ttl 7d
 ```
 
-委任のJSONを標準出力に書き出します。`--ttl` は既定で60日です。日数の整数か `s`、`m`、`h`、`d` を付けた整数を使い、1〜365日の範囲で指定します。
+ファイル署名用のGrantを標準出力に書き出します。`--ttl` は既定で7日、最長14日です。日数の整数か `s`、`m`、`h`、`d` を付けた整数を使います。合意用のGrantはmistlだけが発行できます。
 
 ### 鍵の取り込みと書き出し
 
@@ -399,10 +426,10 @@ mistl key import .\mistl-backup.json
 
 ## 形式と動作
 
-- `.tcsig` はJSONです。`signature` を除く全フィールドを安定文字列化し、Ed25519で署名します。委任の削除や差し替えでも署名は無効になります。
+- `.tcsig` はJSONです。`signature` を除く全フィールドを安定文字列化し、Ed25519で署名します。Grantの削除や差し替えでも署名は無効になります。
 - 対象の内容を先頭から読み、ファイルサイズとSHA-256を検証します。ファイル名の差異は注意として表示します。対象には通常ファイルを指定してください。
-- 帰属先は委任が有効ならroot、無効なら署名鍵のleafです。有効期間の判定には、時刻証明が確認できた場合は時刻証明の発行時刻(`genTime`)、時刻証明がないか未確認の場合は署名に含まれる `signedAt` を使います。時刻証明がない場合の `signedAt` は署名者の自己申告であり、委任の期限内に実際に署名したことを証明するものではありません。また、`signedAt` が検証時の現在時刻より5分を超えて未来の署名は無効になります。
-- 鍵ストアは `identity.json` に公開DID・作成日時と保存方式を記録し、リンク時は `delegation.json` に公開委任を保存します。キーチェーン方式では秘密鍵はキーチェーンだけに置き、パスワード方式では `identity.json` にageのASCII armorで暗号化した鍵を保存します。`key show` はパスワードなしで作成日時と保存方式を表示します。暗号化のscryptコストはageの既定値で、復号時のwork factorは20を上限にします。mistl形式の書き出しはPBKDF2-SHA256とAES-256-GCMを使います。
+- 帰属先は、Grantがなければ署名鍵、有効なGrantがあれば発行者(root)です。使えないGrantが付いた署名は無効です。有効期間の判定には、時刻証明が確認できた場合は時刻証明の発行時刻(`genTime`)、時刻証明がないか未確認の場合は署名に含まれる `signedAt` を使います。時刻証明がない場合の `signedAt` は署名者の自己申告であり、Grantの期限内に実際に署名したことを証明するものではありません。また、`signedAt` が検証時の現在時刻より5分を超えて未来の署名は無効になります。
+- 鍵ストアは `identity.json` に公開DID・作成日時と保存方式を記録し、リンク時は `grant-file-sign.json`・`grant-agreement.json` に公開のGrantを保存します。キーチェーン方式では秘密鍵はキーチェーンだけに置き、パスワード方式では `identity.json` にageのASCII armorで暗号化した鍵を保存します。`key show` はパスワードなしで作成日時と保存方式を表示します。暗号化のscryptコストはageの既定値で、復号時のwork factorは20を上限にします。mistl形式の書き出しはPBKDF2-SHA256とAES-256-GCMを使います。
 - 終了コードは成功が `0`、使い方や入出力などのエラーが `1`、署名・ファイル内容・期待DIDの不一致、署名者の一覧に合う行がない場合、未来の署名日時、時刻証明の検証失敗や欠落(`--require-timestamp`)などによる検証失敗が `2` です。
 
 ## 検証ページ
@@ -468,7 +495,7 @@ go test ./...
 gofmt -l .
 ```
 
-`just check` でも整形の確認、静的解析、テスト、ビルドを実行できます。`just fuzz` は、時刻証明のトークン・署名者の一覧・失効文書の解析のファジングを各30秒実行します(`just fuzz 5m` のように時間を指定できます)。GitHub Actions では、push と pull request のたびに同じ検査を Windows / macOS / Linux で実行します。mistlの互換ベクタ、鍵の取り込みと書き出し、ファイル署名、委任の検証、改ざん、操作の自動判定、出力先と既存鍵の保護、キーチェーンへの保存と保存方式の移行、RFC 3161 時刻証明の取得・検証、署名者の一覧による照合をテストします。
+`just check` でも整形の確認、静的解析、テスト、ビルドを実行できます。`just fuzz` は、時刻証明のトークン・署名者の一覧・失効文書の解析のファジングを各30秒実行します(`just fuzz 5m` のように時間を指定できます)。GitHub Actions では、push と pull request のたびに同じ検査を Windows / macOS / Linux で実行します。mistlの互換ベクタ、鍵の取り込みと書き出し、ファイル署名、Grantの用途と期限の検証、改ざん、操作の自動判定、出力先と既存鍵の保護、キーチェーンへの保存と保存方式の移行、RFC 3161 時刻証明の取得・検証、署名者の一覧による照合をテストします。
 
 ## ライセンス
 

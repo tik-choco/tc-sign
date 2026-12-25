@@ -2,6 +2,8 @@
 
 `cmd/mistsign/mistl_interop_test.go` が使う、実際の mistl と mistsign で作った公開データです。秘密鍵は含みません(作成に使った鍵は使い捨てで、保存していません)。
 
+ここにある委任はすべて、用途の指定がない旧形式(DelegationV1)です。今の mistsign では、委任付きの署名は既定で無効になり、`verify --allow-legacy-delegation` を付けたときだけ作成時と同じ結果になります。`sample.txt.msdecision` / `sample.txt.msbundle` の同意は常に数えないので、合意は成立しません。過去に作った文書がこのとおりに扱われることを確かめるデータとして残しています。
+
 | ファイル | 作り方 |
 | --- | --- |
 | `sample.txt` | 署名の対象 |

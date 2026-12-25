@@ -84,7 +84,9 @@ type vectorInput struct {
 
 	Comment *string `json:"comment"`
 
-	Delegation map[string]any `json:"delegation"`
+	Grant map[string]any `json:"grant"`
+
+	State *string `json:"state"`
 
 	Extensions map[string]any `json:"extensions"`
 
@@ -113,6 +115,12 @@ type vectorInput struct {
 	Revocations []string `json:"revocations"`
 
 	Signers *string `json:"signers"`
+
+	States []string `json:"states"`
+
+	Verifier string `json:"verifier"`
+
+	AllowLegacyDelegation bool `json:"allowLegacyDelegation"`
 }
 
 func loadVectors(t *testing.T) vectorFile {
@@ -202,6 +210,10 @@ func (in vectorInput) options(t *testing.T) Options {
 	opts.RequireContent = in.RequireContent
 	opts.RequireTimestamp = in.RequireTimestamp
 	opts.DirectOnly = in.DirectOnly
+	opts.Verifier = in.Verifier
+	for _, state := range in.States {
+		opts.States = append(opts.States, []byte(state))
+	}
 	opts.NoTimestampVerifier = in.TimestampCapability == "unsupported"
 	if in.NowMs != nil {
 		opts.Now = time.UnixMilli(*in.NowMs)
@@ -310,8 +322,8 @@ func TestVectorsIdentity(t *testing.T) {
 		seen[c.ID] = true
 		modes[c.Input.Mode]++
 	}
-	want := map[string]int{"proposal": 45, "decision": 17, "verify": 90, "merge": 4}
-	if !reflect.DeepEqual(modes, want) || len(file.Cases) != 156 {
+	want := map[string]int{"proposal": 45, "decision": 22, "verify": 123, "merge": 4}
+	if !reflect.DeepEqual(modes, want) || len(file.Cases) != 194 {
 		t.Fatalf("ケース数が想定と違います: %v(全 %d 件)", modes, len(file.Cases))
 	}
 }
@@ -372,7 +384,10 @@ func replayDecision(t *testing.T, c vectorCase, invalid bool) {
 	var options DecisionOptions
 	options.Party = in.Party
 	options.Comment = in.Comment
-	options.Delegation = in.Delegation
+	options.Grant = in.Grant
+	if in.State != nil {
+		options.State = []byte(*in.State)
+	}
 	options.Extensions = in.Extensions
 	options.CriticalExtensions = in.CriticalExtensions
 	if in.SignedAtMs != nil {
@@ -426,6 +441,13 @@ func replayMerge(t *testing.T, c vectorCase, invalid bool) {
 
 func replayVerify(t *testing.T, c vectorCase) {
 	restoreTokenDigests(t, c)
+	if c.Input.AllowLegacyDelegation {
+		// 合意には旧形式の委任を読む設定がない。CLI が指定を拒否することは cmd/mistsign のテストで確かめる。
+		if c.Expected["status"] != StatusError {
+			t.Fatal("旧形式の委任を読む設定は、合意では使えないはずです")
+		}
+		return
+	}
 	in := c.Input
 	result := Verify(inputBytes(t, in.Bundle, in.BundleBase64), in.options(t))
 	actual := map[string]any{"status": result.Status, "result": toJSONValue(t, result)}
@@ -516,16 +538,18 @@ var removedTokenDigests = []struct {
 	Decision int
 	Token    int
 }{
-	{2408, "tsa-at-deadline", 0, 0},
-	{2443, "tsa-subms-after-deadline", 0, 0},
-	{2476, "tsa-at-future-skew", 0, 0},
-	{2544, "tsa-signed-at-skew", 0, 0},
-	{2579, "tsa-signed-at-conflict", 0, 0},
-	{2612, "tsa-hour-late", 0, 0},
-	{2719, "tsa-select-earliest-good", 0, 2},
-	{2760, "revoked-at-tsa-equal", 0, 0},
-	{2797, "revoked-at-tsa-before", 0, 0},
-	{2990, "proposal-requires-verified-time", 0, 0},
+	{3315, "tsa-at-deadline", 0, 0},
+	{3350, "tsa-subms-after-deadline", 0, 0},
+	{3383, "tsa-at-future-skew", 0, 0},
+	{3451, "tsa-signed-at-skew", 0, 0},
+	{3486, "tsa-signed-at-conflict", 0, 0},
+	{3519, "tsa-hour-late", 0, 0},
+	{3626, "tsa-select-earliest-good", 0, 2},
+	{3667, "revoked-at-tsa-equal", 0, 0},
+	{3704, "revoked-at-tsa-before", 0, 0},
+	{3741, "grant-proven-before-revocation", 0, 0},
+	{3780, "grant-proven-at-revocation", 0, 0},
+	{3974, "proposal-requires-verified-time", 0, 0},
 }
 
 // adoptedTokenDigest は、ケースの束の timestamps[index] のトークンの SHA-256(小文字 16 進)です。
@@ -587,7 +611,7 @@ func TestVectorFileIsPinned(t *testing.T) {
 		restored = append(restored, r.CaseID)
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "")))
-	const upstream = "20aecee9f5bac70f1db2576048b295b8d2827b7d42f6aadbaa2d43c5cc1baa40"
+	const upstream = "fbf8630989ae6612ee282432de7f346936349c39a54f2c72ae979836cb08d231"
 	if got := hex.EncodeToString(sum[:]); got != upstream {
 		t.Fatalf("外した行を戻した agreement.json が取り込み元(testdata/SOURCE.md)と一致しません: %s", got)
 	}

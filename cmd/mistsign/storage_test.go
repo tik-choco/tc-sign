@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tik-choco/tc-sign/internal/grant"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/keystore"
-	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/zalando/go-keyring"
 )
 
@@ -66,10 +67,9 @@ func TestCLIKeychainRoundTrip(t *testing.T) {
 	commandResult(t, 0, nil, "verify", "--expect", doc.DID, target)
 	commandResult(t, 0, nil, "sign", "--password-file", filepath.Join(dir, "存在しない"), "-o", filepath.Join(dir, "ignored.tcsig"), target)
 	leaf := documentIdentity(t, 61)
-	delegation, _ := commandResult(t, 0, nil, "key", "delegate", "--leaf", leaf.DID)
-	var d map[string]any
-	if err := json.Unmarshal([]byte(delegation), &d); err != nil || sign.VerifyDelegation(d, time.Now(), leaf.DID) != nil || d["root"] != doc.DID {
-		t.Fatal("キーチェーンの鍵で委任を発行できませんでした")
+	issued, _ := commandResult(t, 0, nil, "key", "delegate", "--leaf", leaf.DID)
+	if info, reason := grant.Usable([]byte(issued), leaf.DID, time.Now()); reason != "" || info.Issuer != doc.DID || info.Use != grant.FileSign {
+		t.Fatal("キーチェーンの鍵で Grant を発行できませんでした")
 	}
 	passphrase := filepath.Join(dir, "passphrase.txt")
 	putCommandFixture(t, passphrase, "dummy-export-passphrase\n")
@@ -190,17 +190,10 @@ func TestCLIStorageMigration(t *testing.T) {
 	commandResult(t, 0, nil, "key", "generate", "--password-file", oldPassword)
 	doc := requireStorage(t, store, keystore.StoragePassword)
 	root := documentIdentity(t, 62)
-	delegation, err := sign.IssueDelegation(root.PrivateKey, doc.DID, time.Now(), 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(delegation)
-	if err != nil {
-		t.Fatal(err)
-	}
-	commandResult(t, 0, bytes.NewReader(raw), "key", "link", "-")
-	delegationPath := filepath.Join(store, "delegation.json")
-	before, err := os.ReadFile(delegationPath)
+	signingGrant := granttest.Grant(root.PrivateKey, doc.DID, "file-sign", time.Now(), time.Now().Add(24*time.Hour))
+	commandResult(t, 0, bytes.NewReader(granttest.JSON(signingGrant)), "key", "link", "-")
+	grantPath := filepath.Join(store, "grant-file-sign.json")
+	before, err := os.ReadFile(grantPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,9 +221,9 @@ func TestCLIStorageMigration(t *testing.T) {
 	if password.DID != doc.DID || password.CreatedAt != doc.CreatedAt {
 		t.Fatal("移行によって鍵の情報が変わりました")
 	}
-	after, err := os.ReadFile(delegationPath)
+	after, err := os.ReadFile(grantPath)
 	if err != nil || !bytes.Equal(before, after) {
-		t.Fatal("移行によって委任が変わりました")
+		t.Fatal("移行によって Grant が変わりました")
 	}
 	commandResult(t, 1, nil, "sign", "--password-file", oldPassword, "-o", filepath.Join(dir, "old.tcsig"), target)
 	commandResult(t, 0, nil, "sign", "--password-file", newPassword, "-o", filepath.Join(dir, "new.tcsig"), target)

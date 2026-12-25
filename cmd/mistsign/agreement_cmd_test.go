@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/tik-choco/tc-sign/internal/agreement"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 )
 
 // 依頼 → 相手の回答 → 束にまとめる → 検証、の流れを 2 人の鍵で確かめます。
@@ -103,35 +108,76 @@ func TestCLIAgreementFlow(t *testing.T) {
 	commandResult(t, 1, nil, "verify", decision)
 }
 
-// 委任された鍵の同意は既定では root の同意として数え、--direct-only では数えない。
-func TestCLIAgreementDirectOnly(t *testing.T) {
+// Grant を渡された鍵の同意は、発行者の状態記録があるときだけ発行者の同意として数え、--direct-only では数えない。
+func TestCLIAgreementGrant(t *testing.T) {
 	dir, password := generateTestKeys(t)
-	rootStore, leafStore := filepath.Join(dir, "root-keys"), filepath.Join(dir, "leaf-keys")
-	dids := map[string]string{}
-	for _, store := range []string{rootStore, leafStore} {
-		commandResult(t, 0, nil, "key", "generate", "--keystore", store, "--password-file", password)
-		out, _ := commandResult(t, 0, nil, "key", "did", "--keystore", store)
-		dids[store] = strings.TrimSpace(out)
-	}
-	delegation, _ := commandResult(t, 0, nil, "key", "delegate", "--keystore", rootStore, "--password-file", password, "--leaf", dids[leafStore])
-	delegationFile := filepath.Join(dir, "delegation.json")
-	putCommandFixture(t, delegationFile, delegation)
-	commandResult(t, 0, nil, "key", "link", "--keystore", leafStore, delegationFile)
+	root := documentIdentity(t, 71)
+	leafStore := filepath.Join(dir, "leaf-keys")
+	commandResult(t, 0, nil, "key", "generate", "--keystore", leafStore, "--password-file", password)
+	out, _ := commandResult(t, 0, nil, "key", "did", "--keystore", leafStore)
+	leaf := strings.TrimSpace(out)
 
 	document := filepath.Join(dir, "document.pdf")
 	putCommandFixture(t, document, "%PDF-sample")
-	commandResult(t, 0, nil, "request", "--to", dids[rootStore], document)
-	proposal := document + ".msagreement"
+	commandResult(t, 0, nil, "request", "--to", root.DID, document)
+	proposal, decision := document+".msagreement", filepath.Join(dir, "document.pdf.msdecision")
+	accept := func(want int, options ...string) string {
+		t.Helper()
+		args := append([]string{"accept", "--keystore", leafStore, "--password-file", password}, options...)
+		_, stderr := commandResult(t, want, nil, append(args, proposal)...)
+		return stderr
+	}
 
-	delegated, direct := filepath.Join(dir, "delegated.msdecision"), filepath.Join(dir, "direct.msdecision")
-	commandResult(t, 0, nil, "accept", "--keystore", leafStore, "--password-file", password, "-o", delegated, proposal)
-	commandResult(t, 0, nil, "accept", "--keystore", rootStore, "--password-file", password, "-o", direct, proposal)
+	now := time.Now()
+	link := func(use string) {
+		t.Helper()
+		g := granttest.Grant(root.PrivateKey, leaf, use, now, now.Add(time.Hour))
+		commandResult(t, 0, bytes.NewReader(granttest.JSON(g)), "key", "link", "--keystore", leafStore, "-")
+	}
+	stateFile, strangerState := filepath.Join(dir, "state.json"), filepath.Join(dir, "stranger-state.json")
+	documentWrite(t, stateFile, granttest.JSON(granttest.State(root.PrivateKey, 1, now, []string{leaf})))
+	documentWrite(t, strangerState, granttest.JSON(granttest.State(root.PrivateKey, 1, now, []string{documentIdentity(t, 72).DID})))
 
-	commandResult(t, 0, nil, "verify", "--decision", delegated, proposal)
-	out, _ := commandResult(t, 2, nil, "verify", "--direct-only", "--decision", delegated, proposal)
+	// ファイル署名の Grant では、本人の代わりに回答できない。
+	link("file-sign")
+	if stderr := accept(1, "--state", stateFile); !strings.Contains(stderr, "agreement の Grant が必要です") {
+		t.Fatalf("用途の案内がありません: %s", stderr)
+	}
+	link("agreement")
+	if stderr := accept(1); !strings.Contains(stderr, "--state") {
+		t.Fatalf("状態記録の案内がありません: %s", stderr)
+	}
+	accept(1, "--state", strangerState) // 端末が載っていない状態記録
+	accept(1, "--state", stateFile, "--no-delegation")
+	accept(0, "--state", stateFile)
+
+	// 状態記録を渡さない検証では、同意として数えない。
+	out, _ = commandResult(t, 2, nil, "verify", "--decision", decision, proposal)
+	if !strings.Contains(out, "回答待ち") {
+		t.Fatalf("状態記録なしの表示が不正です: %s", out)
+	}
+	commandResult(t, 0, nil, "verify", "--state", stateFile, "--decision", decision, proposal)
+	commandResult(t, 0, nil, "bundle", "--state", stateFile, proposal, decision)
+	bundle := document + ".msbundle"
+	commandResult(t, 0, nil, "verify", bundle)
+	out, _ = commandResult(t, 2, nil, "verify", "--direct-only", bundle)
 	if !strings.Contains(out, "回答待ち") || !strings.Contains(out, "委任による意思表示は認めない設定です") {
 		t.Fatalf("委任の同意を数えない理由の表示がありません: %s", out)
 	}
+	// 旧形式を読む設定は合意では使えない。
+	commandResult(t, 1, nil, "verify", "--allow-legacy-delegation", bundle)
+
+	// 本人の鍵で直接署名した同意は、--direct-only でも数える。
+	raw, err := os.ReadFile(proposal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _, err := agreement.SignDecision(raw, root.PrivateKey, root.DID, "accept", time.Now(), nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := filepath.Join(dir, "direct.msdecision")
+	documentWrite(t, direct, data)
 	commandResult(t, 0, nil, "verify", "--direct-only", "--decision", direct, proposal)
 }
 

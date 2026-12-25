@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 )
@@ -23,7 +24,18 @@ const verifyTestName = "文書.bin"
 
 var verifyTestTime = time.Date(2026, 6, 5, 12, 0, 0, 0, time.UTC)
 
-func verificationSignature(t *testing.T, id didkey.Identity, size int64, digest []byte, delegation map[string]any) []byte {
+func verificationSignature(t *testing.T, id didkey.Identity, size int64, digest []byte, signingGrant map[string]any) []byte {
+	t.Helper()
+	return attachedSignature(t, id, size, digest, "grant", signingGrant)
+}
+
+// legacySignature は、旧形式の委任を添付した署名です。
+func legacySignature(t *testing.T, id didkey.Identity, size int64, digest []byte, delegation map[string]any) []byte {
+	t.Helper()
+	return attachedSignature(t, id, size, digest, "delegation", delegation)
+}
+
+func attachedSignature(t *testing.T, id didkey.Identity, size int64, digest []byte, field string, attached map[string]any) []byte {
 	t.Helper()
 	wire := map[string]any{
 		"type": signatureType, "v": float64(1), "fromId": id.DID,
@@ -31,8 +43,8 @@ func verificationSignature(t *testing.T, id didkey.Identity, size int64, digest 
 		"signedAt": FormatTime(verifyTestTime),
 		"comment":  "検証テスト",
 	}
-	if delegation != nil {
-		wire["delegation"] = delegation
+	if attached != nil {
+		wire[field] = attached
 	}
 	if err := Wire(wire, id.PrivateKey); err != nil {
 		t.Fatal(err)
@@ -52,14 +64,11 @@ func verificationContent(data []byte, name string) OpenContent {
 
 func TestVerifyMemoryRoundTrip(t *testing.T) {
 	root, leaf := documentIdentity(t, 51), documentIdentity(t, 52)
-	delegation, err := IssueDelegation(root.PrivateKey, leaf.DID, verifyTestTime.Add(-time.Hour), 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", verifyTestTime.Add(-time.Hour), verifyTestTime.Add(-time.Hour).Add(24*time.Hour))
 	data := []byte("本文")
 	digest := sha256.Sum256(data)
 	direct := verificationSignature(t, leaf, int64(len(data)), digest[:], nil)
-	delegated := verificationSignature(t, leaf, int64(len(data)), digest[:], delegation)
+	delegated := verificationSignature(t, leaf, int64(len(data)), digest[:], signingGrant)
 	for _, tc := range []struct {
 		name      string
 		signature []byte
@@ -70,7 +79,7 @@ func TestVerifyMemoryRoundTrip(t *testing.T) {
 	}{
 		{"有効", direct, data, leaf.DID, false, ""},
 		{"改ざん", direct, []byte("本分"), leaf.DID, false, "ファイルのサイズまたは SHA-256 が一致しません"},
-		{"委任", delegated, data, root.DID, true, ""},
+		{"Grant", delegated, data, root.DID, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opens := 0
@@ -98,14 +107,11 @@ func TestVerifyMemoryRoundTrip(t *testing.T) {
 
 func TestVerifyMatchesVerifyFile(t *testing.T) {
 	root, leaf := documentIdentity(t, 53), documentIdentity(t, 54)
-	delegation, err := IssueDelegation(root.PrivateKey, leaf.DID, verifyTestTime.Add(-time.Hour), 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", verifyTestTime.Add(-time.Hour), verifyTestTime.Add(-time.Hour).Add(24*time.Hour))
 	data := []byte{0, 255, 42}
 	changed := []byte{0, 254, 42}
 	digest := sha256.Sum256(data)
-	sig := verificationSignature(t, leaf, int64(len(data)), digest[:], delegation)
+	sig := verificationSignature(t, leaf, int64(len(data)), digest[:], signingGrant)
 	tampered := bytes.Replace(sig, []byte("検証テスト"), []byte("改ざんしたコメント"), 1)
 	imprint, err := TimestampDigest(sig)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
 )
@@ -85,7 +86,13 @@ type Options struct {
 	// Revocations は検証者が知っている失効文書の生の JSON です。束の中のものと和集合にします。
 	Revocations [][]byte
 
-	// DirectOnly が true なら委任による意思表示を算入しません。
+	// States は検証者が知っている状態記録(mist-state)の生の JSON です。束の中のものと和集合にします。
+	States [][]byte
+
+	// Verifier は検証者自身の DID です。使える相手を限った Grant を確かめるときに使います。
+	Verifier string
+
+	// DirectOnly が true なら、Grant を使った意思表示を算入しません。
 	DirectOnly bool
 
 	// RequireContent が true なら全対象の実データの確認が必要です。
@@ -278,6 +285,21 @@ func localRevocations(p *policy) []sign.ParsedRevocation {
 	return docs
 }
 
+// collectStates は束と検証者の状態記録を合わせます。検証者の記録で見た失効や衝突は、束に無くても適用します。
+func collectStates(p *policy, b *inspected) *grant.States {
+	states := &grant.States{}
+	for _, raw := range p.States {
+		if _, _, err := states.Add(raw, p.now); err != nil {
+			failWith(&Error{Code: "invalid-state", Message: newError("invalid-state").Message, Status: StatusError})
+		}
+	}
+	for _, key := range sortedKeys(b.evidence.states) {
+		_, _, err := states.Add(canonical(b.evidence.states[key]), p.now)
+		check(err == nil, "invalid-state")
+	}
+	return states
+}
+
 func (p *policy) inspectContents(b *inspected) []ContentResult {
 	results := make([]ContentResult, 0, len(b.proposal.Subjects))
 	for _, s := range b.proposal.Subjects {
@@ -340,6 +362,7 @@ func verify(bundle []byte, options Options) *Result {
 	proposal, e := b.proposal, b.evidence
 	known := append([]sign.ParsedRevocation{}, b.revocations...)
 	byLeaf := indexRevocations(append(known, localRevocations(p)...))
+	states := collectStates(p, b)
 	p.checkExpectations(proposal)
 	if proposal.TimePolicy == "timestamp-required" || p.RequireTimestamp || (p.rootCount > 0 && len(e.timestamps) > 0) {
 		check(p.verifier != nil, "timestamp-unsupported")
@@ -370,10 +393,10 @@ func verify(bundle []byte, options Options) *Result {
 	for _, id := range sortedKeys(e.decisions) {
 		d := e.decisions[id]
 		root := ""
-		if d.Delegation != nil {
-			root, _ = d.Delegation["root"].(string)
+		if d.Grant != nil || d.Delegation != nil {
+			root = d.Party
 		}
-		result := p.evaluateDecision(proposal, d, tokens[id], byLeaf[d.FromID], root)
+		result := p.evaluateDecision(proposal, d, tokens[id], byLeaf[d.FromID], root, states)
 		decisions = append(decisions, result)
 		for _, n := range result.Notices {
 			notices[n] = true
@@ -603,7 +626,7 @@ func matchSigner(entries []sign.AllowedSigner, leaf, root string, at time.Time) 
 	return nil, periodChecked, reasons
 }
 
-func (p *policy) evaluateDecision(proposal *Proposal, d *Decision, tokens []*timestampItem, rows []revocationRow, root string) DecisionResult {
+func (p *policy) evaluateDecision(proposal *Proposal, d *Decision, tokens []*timestampItem, rows []revocationRow, root string, states *grant.States) DecisionResult {
 	t := p.evaluateTime(d, tokens)
 	reasons := map[string]bool{}
 	notices := map[string]bool{}
@@ -630,24 +653,33 @@ func (p *policy) evaluateDecision(proposal *Proposal, d *Decision, tokens []*tim
 		reasons["timestamp-required"] = true
 	}
 
+	timeProven := t.source == "timestamp"
+	var grantReport *GrantReport
 	var delegation *DelegationReport
-	delegationValid := false
-	if d.Delegation != nil {
-		delegation = &DelegationReport{Root: root}
+	switch {
+	case d.Grant != nil:
+		grantReport = &GrantReport{Issuer: d.Party}
 		if t.hasAt {
-			// 無効な委任は root に帰属できず、leaf への格下げもしない(§4.2)。票は算入しない。
-			delegationValid = sign.VerifyDelegation(d.Delegation, t.at, d.FromID) == nil
-			delegation.Valid = &delegationValid
-			if !delegationValid {
-				reasons["invalid-delegation"] = true
+			grantReport.Reason = verifyGrant(d, t.at, timeProven, p.Verifier, states)
+			valid := grantReport.Reason == ""
+			grantReport.Valid = &valid
+			if !valid {
+				reasons["invalid-grant"] = true
 			}
 		}
-		if p.DirectOnly {
-			reasons["delegation-not-allowed"] = true
-		}
+	case d.Delegation != nil:
+		// 旧形式の委任は用途を示さないので、期間や署名が正しくても票に数えない。読む設定も置かない。
+		valid := false
+		delegation = &DelegationReport{Root: root, Valid: &valid}
+		reasons["legacy-delegation"] = true
+	case t.hasAt && states.Stopped(d.Party, "", t.at, timeProven) != "":
+		reasons["signer-stopped"] = true
+	}
+	if p.DirectOnly && (d.Grant != nil || d.Delegation != nil) {
+		reasons["delegation-not-allowed"] = true
 	}
 
-	// 失効は主張された root と fromId の組に適用する(委任が無効でも確認する)。別の root が出したものは注意だけ。
+	// 失効は主張された当事者と fromId の組に適用する(Grant や委任が無効でも確認する)。別の root が出したものは注意だけ。
 	var revocation *RevocationReport
 	var earliest time.Time
 	revocationNotices := []RevocationNotice{}
@@ -680,9 +712,9 @@ func (p *policy) evaluateDecision(proposal *Proposal, d *Decision, tokens []*tim
 	}
 
 	identity := IdentityReport{}
-	if p.signers != nil && t.hasAt && (d.Delegation == nil || delegationValid) {
+	if p.signers != nil && t.hasAt && d.Delegation == nil && (grantReport == nil || *grantReport.Valid) {
 		leaf := d.Party
-		if d.Delegation != nil {
+		if d.Grant != nil {
 			leaf = ""
 		}
 		matched, periodChecked, codes := matchSigner(p.signers, leaf, d.Party, t.at)
@@ -712,6 +744,7 @@ func (p *policy) evaluateDecision(proposal *Proposal, d *Decision, tokens []*tim
 	result.SignatureValid = true
 	result.Eligible = len(reasons) == 0
 	result.Time = t.report()
+	result.Grant = grantReport
 	result.Delegation = delegation
 	result.Identity = identity
 	result.Revocation = revocation

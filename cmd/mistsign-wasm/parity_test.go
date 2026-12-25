@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/tik-choco/tc-sign/internal/didkey"
+	"github.com/tik-choco/tc-sign/internal/grant/granttest"
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/timestamp/timestamptest"
 	"github.com/tik-choco/tc-sign/internal/webverify"
@@ -109,7 +110,7 @@ func parityDummyIdentity(b byte) didkey.Identity {
 	}
 }
 
-func paritySign(t *testing.T, id didkey.Identity, name string, data []byte, signedAt time.Time, comment *string, del map[string]any) []byte {
+func paritySign(t *testing.T, id didkey.Identity, name string, data []byte, signedAt time.Time, comment *string, signingGrant map[string]any) []byte {
 	t.Helper()
 	sum := sha256.Sum256(data)
 	wire := map[string]any{
@@ -122,8 +123,8 @@ func paritySign(t *testing.T, id didkey.Identity, name string, data []byte, sign
 	if comment != nil {
 		wire["comment"] = *comment
 	}
-	if del != nil {
-		wire["delegation"] = del
+	if signingGrant != nil {
+		wire["grant"] = signingGrant
 	}
 	if err := sign.Wire(wire, id.PrivateKey); err != nil {
 		t.Fatal(err)
@@ -197,24 +198,18 @@ func TestWasmParityWithNative(t *testing.T) {
 	leaf := parityDummyIdentity(0x22)
 	other := parityDummyIdentity(0x33)
 
-	validDel, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, baseTime.Add(-24*time.Hour), 30*24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expiredDel, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, baseTime.Add(-48*time.Hour), 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	validGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", baseTime.Add(-24*time.Hour), baseTime.Add(-24*time.Hour).Add(14*24*time.Hour))
+	expiredGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", baseTime.Add(-48*time.Hour), baseTime.Add(-48*time.Hour).Add(24*time.Hour))
 
 	body := []byte("請求書 2026年11月分\n金額: 100,000円\n")
 	tamperedBody := []byte("請求書 2026年11月分\n金額: 900,000円\n")
 	comment := "11月納品分"
 
 	directSig := paritySign(t, leaf, "invoice.txt", body, baseTime, &comment, nil)
-	delegatedSig := paritySign(t, leaf, "invoice.txt", body, baseTime, nil, validDel)
-	expiredDelSig := paritySign(t, leaf, "invoice.txt", body, baseTime, nil, expiredDel)
-	// 委任期限内の過去時刻に偽装した署名
-	backdatedExpiredDelSig := paritySign(t, leaf, "invoice.txt", body, baseTime.Add(-30*time.Hour), nil, expiredDel)
+	delegatedSig := paritySign(t, leaf, "invoice.txt", body, baseTime, nil, validGrant)
+	expiredGrantSig := paritySign(t, leaf, "invoice.txt", body, baseTime, nil, expiredGrant)
+	// Grant期限内の過去時刻に偽装した署名
+	backdatedExpiredSig := paritySign(t, leaf, "invoice.txt", body, baseTime.Add(-30*time.Hour), nil, expiredGrant)
 	futureSig := paritySign(t, leaf, "invoice.txt", body, now.Add(10*time.Minute), nil, nil)
 	tamperedSig := bytes.Replace(directSig, []byte("11月納品分"), []byte("改ざんコメント"), 1)
 
@@ -239,7 +234,7 @@ func TestWasmParityWithNative(t *testing.T) {
 	tsCaseCValid := issueTS(directSig, baseTime.Add(-5*time.Minute))               // signedAt == T + 5m (有効)
 	tsCaseCInvalid := issueTS(directSig, baseTime.Add(-5*time.Minute-time.Second)) // signedAt > T + 5m (無効)
 	tsCaseD := issueTS(directSig, baseTime.Add(90*time.Minute))                    // signedAt が T より 1時間以上前 (注意)
-	tsBackdated := issueTS(backdatedExpiredDelSig, baseTime.Add(time.Minute))      // 実際の T は委任期限後
+	tsBackdated := issueTS(backdatedExpiredSig, baseTime.Add(time.Minute))         // 実際の T はGrant期限後
 
 	revReason := "端末の紛失"
 	revByRoot, err := sign.IssueRevocation(root.PrivateKey, leaf.DID, baseTime.Add(10*time.Minute), &revReason, nil, now)
@@ -251,14 +246,11 @@ func TestWasmParityWithNative(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 委任の開始・終了と署名・時刻証明・失効が、夏時間の前後にまたがる入力。
+	// Grantの開始・終了と署名・時刻証明・失効が、夏時間の前後にまたがる入力。
 	dstStart := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	dstSignedAt := time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
-	dstDel, err := sign.IssueDelegation(root.PrivateKey, leaf.DID, dstStart, 30*24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dstSig := paritySign(t, leaf, "invoice.txt", body, dstSignedAt, nil, dstDel)
+	dstGrant := granttest.Grant(root.PrivateKey, leaf.DID, "file-sign", dstStart, dstStart.Add(14*24*time.Hour))
+	dstSig := paritySign(t, leaf, "invoice.txt", body, dstSignedAt, nil, dstGrant)
 	dstTS := issueTS(dstSig, dstSignedAt.Add(time.Minute))
 	dstRev, err := sign.IssueRevocation(root.PrivateKey, leaf.DID, time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC), nil, nil, now)
 	if err != nil {
@@ -293,7 +285,7 @@ func TestWasmParityWithNative(t *testing.T) {
 
 	cases := []parityCase{
 		{
-			name:      "夏時間をまたぐ委任と失効",
+			name:      "夏時間をまたぐ Grant と失効",
 			file:      makeFile("invoice.txt", body),
 			req:       webverify.Request{Signature: dstSig, Timestamp: dstTS, Roots: [][]byte{tsa.RootPEM}, Revocations: [][]byte{dstRev}, Expect: root.DID},
 			tzName:    "America/New_York",
@@ -335,19 +327,19 @@ func TestWasmParityWithNative(t *testing.T) {
 			req:  webverify.Request{Signature: directSig, Expect: leaf.DID},
 		},
 		{
-			name: "委任あり_有効_root照合",
+			name: "Grantあり_有効_root照合",
 			file: makeFile("invoice.txt", body),
 			req:  webverify.Request{Signature: delegatedSig, Expect: root.DID},
 		},
 		{
-			name: "委任あり_無効_leaf照合",
+			name: "Grantあり_無効_leaf照合",
 			file: makeFile("invoice.txt", body),
-			req:  webverify.Request{Signature: expiredDelSig, Expect: leaf.DID},
+			req:  webverify.Request{Signature: expiredGrantSig, Expect: leaf.DID},
 		},
 		{
-			name: "委任あり_無効_root照合で失敗",
+			name: "Grantあり_無効_root照合で失敗",
 			file: makeFile("invoice.txt", body),
-			req:  webverify.Request{Signature: expiredDelSig, Expect: root.DID},
+			req:  webverify.Request{Signature: expiredGrantSig, Expect: root.DID},
 		},
 		{
 			name: "時刻証明_未確認_ルート証明書なし",
@@ -367,12 +359,12 @@ func TestWasmParityWithNative(t *testing.T) {
 		{
 			name: "判定時刻B_過去偽装signedAt_時刻証明なし",
 			file: makeFile("invoice.txt", body),
-			req:  webverify.Request{Signature: backdatedExpiredDelSig, Expect: root.DID},
+			req:  webverify.Request{Signature: backdatedExpiredSig, Expect: root.DID},
 		},
 		{
-			name: "判定時刻A_過去偽装signedAt_時刻証明で委任無効",
+			name: "判定時刻A_過去偽装signedAt_時刻証明でGrant無効",
 			file: makeFile("invoice.txt", body),
-			req:  webverify.Request{Signature: backdatedExpiredDelSig, Timestamp: tsBackdated, Roots: [][]byte{tsa.RootPEM}, Expect: root.DID},
+			req:  webverify.Request{Signature: backdatedExpiredSig, Timestamp: tsBackdated, Roots: [][]byte{tsa.RootPEM}, Expect: root.DID},
 		},
 		{
 			name: "判定時刻C_ちょうど5分は有効",
@@ -405,7 +397,7 @@ func TestWasmParityWithNative(t *testing.T) {
 			req:  webverify.Request{Signature: delegatedSig, Revocations: [][]byte{revByRoot}, Expect: root.DID},
 		},
 		{
-			name: "別rootからの失効申告_委任なし",
+			name: "別rootからの失効申告_Grantなし",
 			file: makeFile("invoice.txt", body),
 			req:  webverify.Request{Signature: directSig, Revocations: [][]byte{revByOther}, Expect: leaf.DID},
 		},
@@ -466,16 +458,16 @@ func TestWasmParityWithNative(t *testing.T) {
 			req.Content = tc.file
 		}
 		resp := webverify.Handle(req)
-		if tc.name == "夏時間をまたぐ委任と失効" {
+		if tc.name == "夏時間をまたぐ Grant と失効" {
 			if resp.Exit != 0 || resp.Explanation.SignerKey == nil || resp.Explanation.Time == nil || len(resp.Explanation.Revocation) != 1 {
 				t.Fatalf("夏時間の入力を検証できませんでした: %+v", resp)
 			}
 			for _, want := range []string{
 				"2026年3月1日 7:00(UTC-05:00、America/New_York)",
-				"2026年3月31日 8:00(UTC-04:00、America/New_York)",
+				"2026年3月15日 8:00(UTC-04:00、America/New_York)",
 			} {
 				if !strings.Contains(resp.Explanation.SignerKey.Text, want) {
-					t.Fatalf("委任の日時に %q がありません: %s", want, resp.Explanation.SignerKey.Text)
+					t.Fatalf("Grantの日時に %q がありません: %s", want, resp.Explanation.SignerKey.Text)
 				}
 			}
 			if !strings.Contains(resp.Explanation.Time.Text, "2026年3月10日 11:01(UTC-04:00、America/New_York)") ||

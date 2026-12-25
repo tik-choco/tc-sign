@@ -20,7 +20,7 @@ go test ./...
 
 ## 共通形式
 
-7 ファイルはそれぞれ独立した JSON オブジェクトです。UTF-8、BOM なし、LF、2 スペースのインデント、末尾 LF で保存します（ベクタコンテナ自体は署名対象ではありません）。
+8 ファイルはそれぞれ独立した JSON オブジェクトです。UTF-8、BOM なし、LF、2 スペースのインデント、末尾 LF で保存します（ベクタコンテナ自体は署名対象ではありません）。
 
 ```json
 {
@@ -80,7 +80,7 @@ go test ./...
 | `input.file.name` / `input.file.dataBase64` | ファイルのベース名 / 内容（空ファイルは空文字列） |
 | `input.signedAtMs` | 固定の署名時刻 |
 | `input.comment` | 任意コメント。省略と空文字列を区別 |
-| `input.delegation` | 任意の DelegationV1 オブジェクト |
+| `input.grant` | 任意の GrantV1 オブジェクト（`grant` として署名文書に入る）。旧形式の DelegationV1 は書き出さない |
 | `input.fromId` | 負例用：鍵から導いた DID を意図的に上書きする（CLI オプションではない） |
 | `expected.valid` | 署名生成の成否 |
 | `expected.payload` | `signature` 以外の全フィールドの安定文字列化（署名対象バイト列） |
@@ -91,7 +91,7 @@ go test ./...
 
 | フィールド | 型・意味 |
 |---|---|
-| `input.signature` / `input.signatureBase64` | `.tcsig` の生 JSON 文字列 / 不正 UTF-8 の負例用バイト列（いずれか一方）。委任はこの文書内に埋め込み済み |
+| `input.signature` / `input.signatureBase64` | `.tcsig` の生 JSON 文字列 / 不正 UTF-8 の負例用バイト列（いずれか一方）。Grant・旧形式の委任はこの文書内に埋め込み済み |
 | `input.file.name` / `input.file.dataBase64` | 実際の対象ファイル名 / 内容 |
 | `input.nowMs` | 検証を実行する固定時刻 |
 | `input.expect` | 照合する DID（省略なら指定なし） |
@@ -101,6 +101,11 @@ go test ./...
 | `input.revocations` | 任意の失効文書の生 JSON 文字列の配列 |
 | `input.signers` | 任意の署名者一覧（UTF-8 のテキスト全体）。`""` は空の一覧で、指定なしと異なる |
 | `input.signerName` | 任意の署名者の名前（`--name`） |
+| `input.states` | 任意の状態記録（StateV1）の生 JSON 文字列の配列 |
+| `input.requireState` | Grant の発行者の、`nowMs` の前 24 時間以内の状態記録を必須とするか |
+| `input.verifier` | 検証者自身の DID。`to` 付きの Grant は、この DID が含まれるときだけ使える |
+| `input.directOnly` | Grant や委任を使った署名を認めない指定 |
+| `input.allowLegacyDelegation` | 用途の指定がない旧形式の委任を読む指定。省略（既定）では無効にする |
 | `expected.status` | `verified` / `signer-unconfirmed` / `invalid` / `error` |
 | `expected.exitCode` | CLI の終了コード（下表） |
 | `expected.result` | CLI の `verify --json` と同じ構造の `sign.Result`（コード 0/2 の場合） |
@@ -118,12 +123,27 @@ go test ./...
 - `valid`、`signer`（`id`,`leaf`,`root`,`delegated`,`name`）、`identity`（`checked`,`by`）、`signedAt`、`comment`
 - `file`（署名時の `name`,`size`,`sha256`、実際の名前と一致するかを表す `nameMatches`）
 - `time`（`source`: `self-declared` / `timestamp`、`at`: 判定時刻、`timestamp`: `status`,`digest` および確認済みなら `genTime`,`tsa`、精度があれば `accuracyMs`）
-- `delegation`（存在する場合の `valid`,`iat`,`exp`）、`revocation`、`revocationNotices`
+- `grant`（Grant が付いている場合の `valid`、使えない理由コード `reason` など）
+- `delegation`（旧形式の委任が付いている場合の `valid`,`legacy`,`iat`,`exp`。`legacy` は常に `true`）、`revocation`、`revocationNotices`
 - `notices`、`errors`：Go の CLI が返す日本語の診断メッセージ配列。
 
 TS 側では `expected.diagnostic` と `expected.result.notices` / `errors` の**文言**は無視して構いません。Go は再生成比較と回帰テストのため実際のメッセージを CLI と同じフィールドに記録しています。表示用の `Explanation` 全体は収録しません。`status`、終了コード、`result` の機械可読なフィールドを優先して比較してください（`tsa` は証明書から得られるサブジェクト文字列であり、翻訳文言ではありません）。
 
-### `delegation.json` — 委任の単体検証
+### `agreement-grant.json` — 合意での Grant と状態記録
+
+| フィールド | 型・意味 |
+|---|---|
+| `input.bundle` | 証拠束の生 JSON 文字列。意思表示の `grant` / `stateDigest`、束の `states` を含む |
+| `input.nowMs` | 検証を実行する固定時刻 |
+| `input.states` | 検証者が持っている状態記録の生 JSON 文字列の配列（束の中のものと合わせて使う） |
+| `input.directOnly` / `input.verifier` / `input.signers` / `input.tsaRootsBase64` | 検証者の設定 |
+| `expected` | 合意の検証結果。`status`・各票の `eligible` / `exclusions` / `grant` などのコードを比べる |
+
+別用途の Grant（`chat-grant`、`file-sign-grant`）と旧形式の委任（`legacy-delegation`）では、同意が数えられず合意は成立しません。旧形式を読む設定は合意にはありません。
+
+Grant と状態記録そのものの検証は、protocol の共通ベクタ（`internal/grant/testdata/`）で確かめます。
+
+### `delegation.json` — 旧形式の委任の単体検証
 
 `input.delegation` は DelegationV1 オブジェクト、`input.nowMs` は判定時刻、`input.expectedLeaf` は期待する leaf DID（空文字列なら指定なし）。`expected.valid` は `sign.VerifyDelegation` の成否です。単体の委任署名は `v, root, leaf, iat, exp` のみが対象であり、未知フィールドは署名対象ではありません。ただし `.tcsig` 内の委任オブジェクト全体は外側の署名対象です。
 
@@ -152,8 +172,8 @@ TS 側では `expected.diagnostic` と `expected.result.notices` / `errors` の*
 - 署名文書はパース**前**に不正 UTF-8、孤立サロゲート、およびリテラルの数値表記を検査してください。JS の `JSON.parse` 後では `1` / `1.0` / `1e0` や重複キーに隠れた不正トークンを識別できません。
 - `-0` は `0`。U+2028/U+2029、`<>&` をエスケープせず、Unicode 正規化はしません。署名生成のファイル内容と検証用 payload の比較は UTF-8 のバイト単位で行ってください。
 - DID は Ed25519 の multicodec (`ed 01`) + 公開鍵 32 byte を base58btc で表したもの。`signature` / `sig` は厳密なパディングなし Base64URL。
-- 不正な委任は leaf へ格下げされるので、委任無効とファイル署名無効は別です。名前の違いも無効とはせず `file.nameMatches = false` になります。
-- 委任と署名者一覧の期間は判定時刻 `t` を使用し、境界は包含です。許容時差は 5 分（境界を含む）。`signedAt` は自己申告であり、確認済み時刻証明があれば `genTime` が判定時刻です。失効前の例外は確認済みの `genTime < revokedAt` に限ります（同時刻は無効）。
+- 使えない Grant（別の用途、期限切れなど）が付いた署名は、署名全体が無効です。leaf の署名へ格下げしません。旧形式の委任も既定では同じで、`allowLegacyDelegation` を指定したときだけ、有効なら root、無効なら leaf の署名として扱います。名前の違いは無効とはせず `file.nameMatches = false` になります。
+- 旧形式の委任と署名者一覧の期間は判定時刻 `t` を使用し、境界は包含です。許容時差は 5 分（境界を含む）。Grant の期間は `nbf` の 2 分前から `exp` の手前までで、期限後の猶予はありません。`signedAt` は自己申告であり、確認済み時刻証明があれば `genTime` が判定時刻です。失効前の例外は確認済みの `genTime < revokedAt` に限ります（同時刻は無効）。
 - `.tcsig` のタイムスタンプ対象は整形ファイル自体でなく、`signature` を含む文書全体の安定文字列化のハッシュです。ルート証明書はテスト入力に渡したものだけを使用します。証明書の有効期間は `genTime` で検査します。
 
 ## 秘密情報検査
