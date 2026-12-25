@@ -19,6 +19,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/jsoninput"
 	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
+	"github.com/tik-choco/tc-sign/internal/visible"
 )
 
 const MaxSignatureSize = 1 << 20
@@ -363,7 +364,7 @@ func PrintVerification(out io.Writer, result Result) error {
 		fmt.Fprintln(&text, "署名は無効です")
 	}
 	if result.Signer.Name != "" {
-		fmt.Fprintf(&text, "署名者: %s (%s) ― 署名者の一覧で確認しました\n", result.Signer.Name, result.Signer.nameDID)
+		fmt.Fprintf(&text, "署名者: %s (%s) ― 署名者の一覧で確認しました\n", visible.Text(result.Signer.Name), result.Signer.nameDID)
 	} else if result.Signer.ID != "" {
 		fmt.Fprintf(&text, "署名者: %s\n", result.Signer.ID)
 	}
@@ -372,7 +373,7 @@ func PrintVerification(out io.Writer, result Result) error {
 		if g := result.Grant; g != nil {
 			fmt.Fprintf(&text, "Grant: %s が %s の用途で発行(%s ～ %s)\n", g.Issuer, g.Use, g.NotBefore, g.Expires)
 		} else {
-			fmt.Fprintf(&text, "旧形式の委任: %s が発行、用途の指定なし(%s ～ %s)\n", result.Signer.Root, result.Delegation.Iat, result.Delegation.Exp)
+			fmt.Fprintf(&text, "旧形式の委任: %s が発行、用途の指定なし(%s ～ %s)\n", visible.Text(result.Signer.Root), visible.Text(result.Delegation.Iat), visible.Text(result.Delegation.Exp))
 		}
 	} else if result.Delegation != nil && result.Valid {
 		fmt.Fprintln(&text, "注意: 旧形式の委任は無効です(署名者は、署名した鍵として扱います)")
@@ -382,7 +383,7 @@ func PrintVerification(out io.Writer, result Result) error {
 	}
 	switch result.Time.Timestamp.Status {
 	case timestamp.StatusVerified:
-		fmt.Fprintf(&text, "時刻証明: 確認済み %s(TSA: %s)\n", result.Time.Timestamp.GenTime, result.Time.Timestamp.TSA)
+		fmt.Fprintf(&text, "時刻証明: 確認済み %s(TSA: %s)\n", result.Time.Timestamp.GenTime, visible.Text(result.Time.Timestamp.TSA))
 	case timestamp.StatusUnverified:
 		if result.timestampRootsProvided {
 			fmt.Fprintln(&text, "時刻証明: 未確認")
@@ -396,7 +397,7 @@ func PrintVerification(out io.Writer, result Result) error {
 		}
 	}
 	if result.Comment != nil {
-		fmt.Fprintf(&text, "コメント: %s\n", *result.Comment)
+		fmt.Fprintf(&text, "コメント: %s\n", visible.Text(*result.Comment))
 	}
 	if revocation := result.Revocation; revocation != nil {
 		fmt.Fprintf(&text, "失効: root %s により %s に失効", revocation.Issuer, revocation.RevokedAt)
@@ -412,13 +413,13 @@ func PrintVerification(out io.Writer, result Result) error {
 		fmt.Fprintf(&text, "注意: 署名時のファイル名 %q と異なります\n", result.File.Name)
 	}
 	for _, notice := range result.Notices {
-		fmt.Fprintf(&text, "注意: %s\n", notice)
+		fmt.Fprintf(&text, "注意: %s\n", visible.Text(notice))
 	}
 	if result.Valid && !result.Identity.Checked {
 		fmt.Fprintln(&text, "注意: 署名とファイルは一致していますが、署名者が誰かは確認していません(--signers か --expect で確認できます)")
 	}
 	for _, message := range result.Errors {
-		fmt.Fprintf(&text, "エラー: %s\n", message)
+		fmt.Fprintf(&text, "エラー: %s\n", visible.Text(message))
 	}
 	_, err := io.WriteString(out, text.String())
 	return err

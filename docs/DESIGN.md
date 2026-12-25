@@ -188,6 +188,7 @@ v=1 の既存の署名ファイルは、新しいオプションを使わなけ�
 - `1`: 使い方・入出力・鍵の誤りなどのエラー
 - `2`: 検証の結果、署名が無効(改ざん・ファイル不一致・`--expect` 不一致・署名者の一覧にない・未来の `signedAt`・時刻証明の不一致や欠落(`--require-timestamp`)・失効)
 - 検証結果は人向けの表示(署名者と一覧の名前、本人確認の有無、Grant の発行者・用途・期間、署名日時と時刻の根拠、失効、コメント、ファイル名の差異の注意)。`--json` で `{"valid":bool,"signer":{"id","leaf","root"?,"delegated","name"?},"identity":{"checked":bool,"by":[...]},"signedAt","time":{"source","at","timestamp"?},"revocation"?,"comment"?,"file":{"name","size","sha256","nameMatches"},"grant":{"valid":bool,"reason"?,…}?,"delegation":{"valid":bool,"legacy":true,"iat","exp"}?,"errors":[...]}`(追加分の詳細は §7.4)
+- 人向けの表示(エラーを含む)では、文書や署名ファイルから読んだ自由な文字列とファイルのパスを `internal/visible` の `Text` に通す。制御文字、書式文字(ZWJ と ZWNJ を除く)、行区切りは `<U+XXXX>` に置き換え、改行の後の行には `  | ` を付ける。`--json` の値は変えない
 
 ## 5. ソース構成
 

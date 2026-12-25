@@ -15,6 +15,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/fileio"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
+	"github.com/tik-choco/tc-sign/internal/visible"
 )
 
 // テストでは時刻と nonce を固定します。
@@ -93,7 +94,7 @@ func printInspection(w io.Writer, in sign.Inspection, timestampPath string) erro
 	} else {
 		fmt.Fprintln(&b, "署名ファイル: 壊れています")
 		for _, message := range in.Errors {
-			fmt.Fprintln(&b, "  理由:", message)
+			fmt.Fprintln(&b, "  理由:", visible.Text(message))
 		}
 	}
 	if in.Signer != "" {
@@ -111,21 +112,21 @@ func printInspection(w io.Writer, in sign.Inspection, timestampPath string) erro
 		if !d.ValidAtSignedAt {
 			state = "無効"
 		}
-		fmt.Fprintf(&b, "旧形式の委任(用途の指定なし、既定では認めない): %s (root: %s、期間: %s 〜 %s)\n", state, d.Root, d.Iat, d.Exp)
+		fmt.Fprintf(&b, "旧形式の委任(用途の指定なし、既定では認めない): %s (root: %s、期間: %s 〜 %s)\n", state, visible.Text(d.Root), visible.Text(d.Iat), visible.Text(d.Exp))
 	}
 	if in.SignedAt != "" {
 		fmt.Fprintln(&b, "署名日時(署名者の申告):", in.SignedAt)
 	}
 	if in.Comment != nil {
-		fmt.Fprintln(&b, "コメント:", *in.Comment)
+		fmt.Fprintln(&b, "コメント:", visible.Text(*in.Comment))
 	}
 	if f := in.File; f != nil {
-		fmt.Fprintln(&b, "対象ファイル:", f.Name)
+		fmt.Fprintln(&b, "対象ファイル:", visible.Text(f.Name))
 		fmt.Fprintf(&b, "  大きさ: %.0f バイト\n", f.Size)
 		fmt.Fprintln(&b, "  SHA-256:", f.SHA256)
 	}
 	if timestampPath != "" {
-		fmt.Fprintln(&b, "時刻証明ファイル:", timestampPath, "(未確認)")
+		fmt.Fprintln(&b, "時刻証明ファイル:", visible.Text(timestampPath), "(未確認)")
 	}
 	if in.Intact {
 		fmt.Fprintln(&b, "対象ファイルとの一致、時刻証明、失効、署名者の本人確認は確かめていません。確かめるには mistsign verify を使ってください")
@@ -208,10 +209,10 @@ func runRequest(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "署名依頼:", input)
+	fmt.Fprintln(stderr, "署名依頼:", visible.Text(input))
 	if err := fileio.WriteExclusive(output, data, 0644); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "完了: %s\n合意 ID: %s\n", output, id)
+	_, err = fmt.Fprintf(stdout, "完了: %s\n合意 ID: %s\n", visible.Text(output), id)
 	return err
 }

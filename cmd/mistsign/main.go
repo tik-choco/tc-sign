@@ -24,6 +24,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/sign"
 	"github.com/tik-choco/tc-sign/internal/stablejson"
 	"github.com/tik-choco/tc-sign/internal/timestamp"
+	"github.com/tik-choco/tc-sign/internal/visible"
 )
 
 const version = "0.1.0"
@@ -90,7 +91,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case errors.Is(err, errInvalidSignature), errors.Is(err, errAgreementNotFormed):
 		return 2
 	default:
-		fmt.Fprintln(stderr, "エラー:", err)
+		fmt.Fprintln(stderr, "エラー:", visible.Text(err.Error()))
 		return 1
 	}
 }
@@ -250,7 +251,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 		if setFlags["name"] && signerName == "" {
 			return errors.New("--name には空でない名前を指定してください")
 		}
-		fmt.Fprintln(stderr, "検証:", input)
+		fmt.Fprintln(stderr, "検証:", visible.Text(input))
 		inputIsSignature := autoVerify || strings.HasSuffix(strings.ToLower(input), ".tcsig")
 		opts := sign.VerifyOptions{Expect: expect, SignerName: signerName, RequireTimestamp: requireTimestamp, RequireState: requireState, DirectOnly: directOnly, AllowLegacyDelegation: allowLegacy, Verifier: verifier}
 		if err := checkVerifier(verifier, setFlags["verifier"]); err != nil {
@@ -265,7 +266,7 @@ func runFile(command string, args []string, stdin io.Reader, stdout, stderr io.W
 	if setFlags["comment"] {
 		includedComment = &comment
 	}
-	fmt.Fprintln(stderr, "署名:", input)
+	fmt.Fprintln(stderr, "署名:", visible.Text(input))
 	return runSigning(input, output, store, passwordFile, includedComment, noDelegation, withTimestamp, tsaURL, tsaRoots, setFlags["tsa-roots"], stdin, stdout, stderr)
 }
 
@@ -382,7 +383,7 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 		if err := fileio.WriteExclusive(output, data, 0600); err != nil {
 			return fmt.Errorf("署名ファイルの書き出し: %w", err)
 		}
-		_, err = fmt.Fprintln(stdout, "完了:", output)
+		_, err = fmt.Fprintln(stdout, "完了:", visible.Text(output))
 		return err
 	}
 
@@ -411,10 +412,10 @@ func runSigning(input, output, store, passwordFile string, comment *string, noDe
 		_ = os.Remove(output)
 		return fmt.Errorf("時刻証明ファイルの書き出し: %w", err)
 	}
-	if _, err := fmt.Fprintln(stdout, "完了:", output); err != nil {
+	if _, err := fmt.Fprintln(stdout, "完了:", visible.Text(output)); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, "完了:", tstOutput)
+	_, err = fmt.Fprintln(stdout, "完了:", visible.Text(tstOutput))
 	return err
 }
 
@@ -471,7 +472,7 @@ func runTimestamp(args []string, stdout, stderr io.Writer) error {
 	if err := fileio.WriteExclusive(output, token, 0600); err != nil {
 		return fmt.Errorf("時刻証明ファイルの書き出し: %w", err)
 	}
-	_, err = fmt.Fprintln(stdout, "完了:", output)
+	_, err = fmt.Fprintln(stdout, "完了:", visible.Text(output))
 	return err
 }
 

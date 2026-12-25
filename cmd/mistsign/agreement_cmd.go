@@ -18,6 +18,7 @@ import (
 	"github.com/tik-choco/tc-sign/internal/grant"
 	"github.com/tik-choco/tc-sign/internal/keystore"
 	"github.com/tik-choco/tc-sign/internal/sign"
+	"github.com/tik-choco/tc-sign/internal/visible"
 )
 
 const (
@@ -140,17 +141,17 @@ func printProposal(w io.Writer, p *agreement.Proposal) {
 		if name == "" {
 			name = "(名前なし)"
 		}
-		fmt.Fprintf(w, "対象 %s: %s(%d バイト、%s、SHA-256 %s)\n", s.ID, name, s.Size, s.MediaType, s.SHA256)
+		fmt.Fprintf(w, "対象 %s: %s(%d バイト、%s、SHA-256 %s)\n", s.ID, visible.Text(name), s.Size, s.MediaType, s.SHA256)
 	}
 	if p.Terms.Mode == "inline" {
-		fmt.Fprintln(w, "条件:", p.Terms.Text)
+		fmt.Fprintln(w, "条件:", visible.Text(p.Terms.Text))
 	} else {
 		fmt.Fprintln(w, "条件: 対象", p.Terms.SubjectID, "の内容")
 	}
 	for _, party := range p.Parties {
 		label := party.DID
 		if party.DisplayName != "" {
-			label += " (" + party.DisplayName + "、自己申告)"
+			label += " (" + visible.Text(party.DisplayName) + "、自己申告)"
 		}
 		fmt.Fprintf(w, "当事者 [%s]: %s\n", party.Role, label)
 	}
@@ -214,7 +215,7 @@ func runDecide(decision string, args []string, stdin io.Reader, stdout, stderr i
 		if size != s.Size || digest != s.SHA256 {
 			return fmt.Errorf("対象ファイル %s の内容が依頼と一致しません(依頼の後に変更されたか、別のファイルです)", path)
 		}
-		fmt.Fprintf(stderr, "対象 %s: %s の内容が依頼と一致しました\n", s.ID, path)
+		fmt.Fprintf(stderr, "対象 %s: %s の内容が依頼と一致しました\n", s.ID, visible.Text(path))
 	}
 
 	dir, err := keystore.Path(store)
@@ -268,7 +269,7 @@ func runDecide(decision string, args []string, stdin io.Reader, stdout, stderr i
 	if signingGrant != nil {
 		fmt.Fprintln(stderr, "注意: 検証には状態記録も必要です。意思表示と一緒に渡し、mistsign bundle --state で束に入れてください")
 	}
-	_, err = fmt.Fprintf(stdout, "完了: %s\n意思表示: %s\n意思表示 ID: %s\n", output, decisionLabel(decision), decisionID)
+	_, err = fmt.Fprintf(stdout, "完了: %s\n意思表示: %s\n意思表示 ID: %s\n", visible.Text(output), decisionLabel(decision), decisionID)
 	return err
 }
 
@@ -371,7 +372,7 @@ func runBundle(args []string, stdout, stderr io.Writer) error {
 	if err := fileio.WriteExclusive(output, merged.Encode(), 0644); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "完了: %s\n合意 ID: %s\n", output, merged.AgreementID)
+	_, err = fmt.Fprintf(stdout, "完了: %s\n合意 ID: %s\n", visible.Text(output), merged.AgreementID)
 	return err
 }
 
@@ -449,7 +450,7 @@ func runAgreementVerify(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("合意の提案・束のファイルではありません: %s", input)
 	}
 
-	fmt.Fprintln(stderr, "検証:", input)
+	fmt.Fprintln(stderr, "検証:", visible.Text(input))
 	opts := agreement.Options{ExpectedAgreementID: expect, RequireTimestamp: requireTimestamp, RequireContent: requireContent, DirectOnly: directOnly, Verifier: verifier}
 	stateData, err := readStates(states)
 	if err != nil {
