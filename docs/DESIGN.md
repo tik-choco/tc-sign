@@ -409,7 +409,7 @@ mistl の `mistl-cap-revoke-v1`(権限の ID を並べ、受信した時点で�
 
 `mistsign key revoke --leaf DID [--at 時刻] [--reason 文] [--from 既存の失効文書] [-o 出力] [--password-file F]`
 
-- 自分の鍵(root)で署名する。mistsign の鍵ストアにない root の鍵は受け取らない。MISTL のルート DID の失効文書は、その鍵を持つ mistl が `mistl key revoke` で発行する(公開済みの 0.4.0-beta.1 にはなく、develop にある。同じ形式・同じ検査で、デーモンが最新の文書を保持して以前の項目を引き継ぎ、その文書で mistl の旧形式の委任を添付した署名が mistsign・mistl の両方の検証で無効になった)。ルート鍵を書き出して mistsign に渡す方法は、鍵の保管先を増やすので採らない
+- 自分の鍵(root)で署名する。mistsign の鍵ストアにない root の鍵は受け取らない。MISTL のルート DID の失効文書は、その鍵を持つ mistl が `mistl key revoke` で発行する(0.4.0-beta.2 以降で使える。同じ形式・同じ検査で、デーモンが最新の文書を保持して以前の項目を引き継ぎ、その文書で mistl の旧形式の委任を添付した署名が mistsign・mistl の両方の検証で無効になった)。ルート鍵を書き出して mistsign に渡す方法は、鍵の保管先を増やすので採らない
 - `--at` の既定は現在時刻。`--from` を指定すると、その文書(自分が発行したもので、署名が有効なもの)の項目を引き継いで追加する。同じ leaf が既にあれば、早いほうの `revokedAt` を残す
 - `-o` 省略時は標準出力。既存の出力先は上書きしない
 

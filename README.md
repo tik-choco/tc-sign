@@ -11,7 +11,7 @@ Go製のファイル電子署名CLIです。ファイルのSHA-256とサイズ�
 
 署名に関する機能は mistsign に集め、MISTL には重ねて作りません。MISTL の DID で署名するときは、MISTL のルート DID から mistsign の鍵に Grant を発行して紐づけます([MISTL と使う](#mistl-と使う))。許可した鍵を失効させる文書は、ルート鍵を持つ mistl が `mistl key revoke` で同じ形式で発行し、mistsign はそれを検証に使います。ルート鍵を mistl の外に書き出す必要はありません([MISTL のルート DID で失効させる](#mistl-のルート-did-で失効させる))。
 
-`mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl の開発版(develop)にあり、公開済みの mistl 0.4.0-beta.1 にはありません。0.4.0-beta.1 が発行する委任は用途の指定がない旧形式で、mistsign では使えません。MISTL の DID で署名するには、Grant を発行できる開発版の mistl が必要です。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
+`mistl sign` / `mistl verify` / `mistl key link-mistsign` は mistl 0.4.0-beta.2 以降(プレリリース)にあり、安定版の 0.3.0 にはありません。ただし、0.4.0-beta.3 までが発行する委任は用途の指定がない旧形式で、mistsign では使えません。MISTL の DID で署名するには、Grant を発行できる 0.4.0-beta.4 以降が必要です。mistl の開発途中には mistl 自身が `.tcsig` に署名する版(0b8bc35)もあり、その出力と mistsign の署名を互いに検証できることを確かめたデータが [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ## 名前
 
@@ -71,7 +71,7 @@ mistsign --help
 
 ## MISTL と使う
 
-MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。Grant を発行できる開発版の mistl が必要です。`mistl key link-mistsign` は mistl のデーモンを使い、動いていなければ起動します)。
+MISTL を導入済みなら、次の手順でインストールから DID の紐づけ・署名・検証までを行えます(PowerShell の例。mistl 0.4.0-beta.4 以降が必要です。`mistl key link-mistsign` は mistl のデーモンを使い、動いていなければ起動します)。
 
 ```powershell
 # 1. インストール
@@ -87,7 +87,7 @@ mistsign .\report.pdf
 
 # 4. 検証する。--expect には MISTL の DID(mistl key did の did)を指定する
 mistsign verify --expect did:key:z6Mk... .\report.pdf.tcsig
-mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # mistl の開発版では mistsign verify を呼び出す
+mistl verify --expect did:key:z6Mk... .\report.pdf.tcsig   # mistsign verify を呼び出す
 ```
 
 Grant の期限は既定で 7 日、最長 14 日です。残り 24 時間を切ると署名時に注意を表示し、期限が切れると署名を止めます。`mistl key link-mistsign` をもう一度実行すると更新されます。
@@ -377,7 +377,7 @@ mistsign は失効文書を自動で取りに行かず、ネットワークに�
 
 ### MISTL のルート DID で失効させる
 
-MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません。`mistl key revoke` は mistl の開発版(develop)にあり、公開済みの 0.4.0-beta.1 にはありません。`mistl key link-mistsign` → `mistl sign` → `mistl key revoke` → `mistsign verify --revocations` / `mistl verify --revocations` が無効(終了コード 2)になることを旧形式の委任で確かめたデータは [testdata/mistl-interop](testdata/mistl-interop) にあります。
+MISTL のルート DID の鍵は mistl にあります。失効文書は mistl のデーモンがその鍵で署名して作るので、ルート鍵を書き出したり mistsign に渡したりする必要はありません。`mistl key revoke` は mistl 0.4.0-beta.2 以降で使えます。`mistl key link-mistsign` → `mistl sign` → `mistl key revoke` → `mistsign verify --revocations` / `mistl verify --revocations` が無効(終了コード 2)になることを旧形式の委任で確かめたデータは [testdata/mistl-interop](testdata/mistl-interop) にあります。
 
 ```sh
 mistl key revoke --leaf "$(mistsign key did)" --reason "鍵の漏えい" -o revocations.json

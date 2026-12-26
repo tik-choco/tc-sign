@@ -66,7 +66,7 @@ MISTL と使う場合:
   mistsign の鍵に、MISTL のルート DID からファイル署名用の Grant(用途と期限を決めた許可証)を渡すと、
   署名は MISTL の DID のものとして検証されます。Grant の期限は最長 14 日なので、切れる前に同じコマンドで更新します。
     mistl key link-mistsign
-  用途の指定がない旧形式の委任(公開済みの mistl 0.4.0-beta.1 が発行するもの)は使えません。
+  用途の指定がない旧形式の委任(mistl 0.4.0-beta.3 までが発行するもの)は使えません。
   旧形式の委任で過去に署名したファイルは、verify に --allow-legacy-delegation を付けたときだけ確かめられます。
   MISTL のルート DID が許可した鍵を失効させる文書は、ルート鍵を持つ mistl が発行します。
     mistl key revoke --leaf DID -o revocations.json
