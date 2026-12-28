@@ -73,9 +73,10 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  /* 影 */
+  /* 影。小さな要素だけに使う。パネル、結果、幅いっぱいのボタンのような広い面に
+     ぼかし付きの影を付けると、WebKit で再描画が重くなり、検証中の画面が止まる
+     (web/e2e/tests/large.spec.mjs で確かめている)。広い面は枠線で区切る */
   --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
-  --shadow-2: 0 4px 12px rgba(16, 24, 40, 0.08), 0 2px 6px rgba(16, 24, 40, 0.05);
 
   --header-bg: rgba(255, 255, 255, 0.72);
 
@@ -137,7 +138,6 @@
   --error-mark: #94a3b8;
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
 
   --header-bg: rgba(13, 14, 18, 0.72);
 }
@@ -191,7 +191,6 @@
     --error-mark: #94a3b8;
 
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
-    --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
 
     --header-bg: rgba(13, 14, 18, 0.72);
   }
@@ -383,7 +382,6 @@ body {
   border-radius: var(--radius-m);
   padding: var(--space-5);
   max-width: 100%;
-  box-shadow: var(--shadow-1);
 }
 
 .panel h2,
@@ -437,7 +435,6 @@ body {
   padding: var(--space-5);
   overflow-wrap: anywhere;
   word-break: break-word;
-  box-shadow: var(--shadow-2);
   scroll-margin-top: 72px;
   animation: result-in var(--dur) var(--ease);
 }
@@ -968,7 +965,6 @@ body {
   background-color: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
-  box-shadow: var(--shadow-1);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1032,7 +1028,6 @@ body {
 .privacy-box {
   font-size: 0.92rem;
   background-color: var(--bg-accent);
-  box-shadow: none;
 }
 
 .privacy-box p {
