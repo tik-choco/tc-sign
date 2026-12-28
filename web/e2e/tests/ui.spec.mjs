@@ -56,4 +56,33 @@ test.describe('画面の操作(表示の色・ファイルの案内・結果へ�
 
     expect(externalRequests).toEqual([]);
   });
+
+  test('検証を始めて進捗が出ても、下の内容の位置が変わらない', async ({ page, context, baseURL }) => {
+    await installNetworkGuard(context, baseURL);
+    const { meta, pathOf } = loadFixtures();
+    await page.goto(baseURL);
+    await waitForReady(page);
+    await expect(page.locator('#progress-wrap')).toBeHidden();
+    await expect(page.locator('#cancel-btn')).toBeHidden();
+    await page.setInputFiles('#file-input', [pathOf('large.bin'), pathOf('large.bin.tcsig')]);
+    await page.fill('#expect-did', meta.leafDid);
+
+    // 進捗が書き換わるたびに、進捗が見えている間のドロップ領域の位置を記録する
+    await page.evaluate(() => {
+      const top = () => document.getElementById('drop-zone').offsetTop;
+      const wrap = document.getElementById('progress-wrap');
+      window.__layout = { before: top(), during: [] };
+      new MutationObserver(() => {
+        if (getComputedStyle(wrap).visibility === 'visible') window.__layout.during.push(top());
+      }).observe(wrap, { attributes: true, childList: true, subtree: true });
+    });
+    await page.click('#verify-btn');
+    await expect(page.locator('#result-section')).toHaveAttribute('data-status', 'verified');
+
+    const { before, during } = await page.evaluate(() => window.__layout);
+    expect(during.length).toBeGreaterThan(1);
+    expect([...new Set(during)]).toEqual([before]);
+    await expect(page.locator('#progress-wrap')).toBeHidden();
+    await expect(page.locator('#engine-status')).toBeVisible();
+  });
 });

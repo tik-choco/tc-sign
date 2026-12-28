@@ -400,6 +400,7 @@
   function setVerifyingState(active, totalBytes) {
     verifying = active;
     els.verifyBtn.disabled = active || !workerReady;
+    els.engineStatus.classList.toggle('is-covered', active);
     if (active) {
       els.progressWrap.hidden = false;
       els.verifyProgress.max = totalBytes > 0 ? totalBytes : 1;

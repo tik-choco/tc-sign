@@ -579,9 +579,24 @@ body {
   margin-top: var(--space-4);
 }
 
-/* 読み込みと進捗 */
+/* 読み込みと進捗。
+   状態の文と進捗を同じ場所に重ね、検証中だけ入れ替える。進捗の場所は隠している間も
+   空けておく。進捗を出すときに下の内容がずれると、画面全体の描き直しになり、
+   遅い環境の WebKit で画面が止まる */
 .status-bar {
+  display: grid;
+  align-items: center;
   padding: var(--space-3) var(--space-4);
+}
+
+.engine-status,
+.progress-wrap {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.engine-status.is-covered {
+  visibility: hidden;
 }
 
 .engine-status {
@@ -622,26 +637,34 @@ body {
 }
 
 .progress-wrap {
-  margin-top: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* 全体の [hidden] の指定より優先し、場所だけを残す */
+.progress-wrap[hidden] {
+  display: flex !important;
+  visibility: hidden;
+}
+
+.progress-body {
+  flex: 1;
+  min-width: 0;
 }
 
 #verify-progress {
+  display: block;
   width: 100%;
   height: 0.75rem;
   accent-color: var(--primary);
 }
 
-.progress-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-  flex-wrap: wrap;
-}
-
 .progress-text {
-  font-size: 0.9rem;
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 0.85rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
@@ -1088,6 +1111,11 @@ body {
 }
 
 @media (max-width: 480px) {
+  /* 進捗の文が 2 行に折り返しても高さが変わらないようにする */
+  .progress-text {
+    min-height: 2.8em;
+  }
+
   .panel,
   .privacy-box,
   .cli-box {

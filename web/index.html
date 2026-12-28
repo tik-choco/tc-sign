@@ -78,11 +78,11 @@
     <section id="status-section" class="status-bar" aria-live="polite">
       <p id="engine-status" class="engine-status" data-state="loading">検証プログラムを読み込んでいます…</p>
       <div id="progress-wrap" class="progress-wrap" hidden>
-        <progress id="verify-progress" max="100" value="0"></progress>
-        <div class="progress-row">
+        <div class="progress-body">
+          <progress id="verify-progress" max="100" value="0"></progress>
           <span id="progress-text" class="progress-text">検証中…</span>
-          <button type="button" id="cancel-btn" class="btn btn-danger">中止</button>
         </div>
+        <button type="button" id="cancel-btn" class="btn btn-danger">中止</button>
       </div>
     </section>
 
